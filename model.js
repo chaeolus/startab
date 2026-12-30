@@ -106,13 +106,20 @@ export function validate(data) {
 }
 
 const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-export function bookmarkHtml(data) {
+export function iconUrl(item) {
+  const host=new URL(item.url).hostname
+  return publicHost(host)?'https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host):''
+}
+export function bookmarkHtml(data,withIcons=false) {
   const lines = ['<!DOCTYPE NETSCAPE-Bookmark-file-1>', '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
     '<TITLE>startab书签</TITLE>', '<H1>startab书签</H1>', '<DL><p>']
   const open = name => lines.push('<DT><H3>'+escape(name)+'</H3>', '<DL><p>')
   const close = () => lines.push('</DL><p>')
   const link = l => {
-    lines.push('<DT><A HREF="'+escape(l.url)+'">'+escape(l.name)+'</A>')
+    const url=withIcons&&iconUrl(l)
+    const extra=url?' ICON_URI="'+escape(url)+'"':''
+    const stamp=l.created?' ADD_DATE="'+Math.floor(l.created/1000)+'"':''
+    lines.push('<DT><A HREF="'+escape(l.url)+'"'+stamp+extra+'>'+escape(l.name)+'</A>')
     if (l.note) lines.push('<DD>'+escape(l.note))
   }
   for (const b of data.boards) {
@@ -122,4 +129,14 @@ export function bookmarkHtml(data) {
   }
   open('收集箱'); data.inbox.forEach(link);close();close()
   return lines.join('\n')
+}
+
+export function exportText(data,html,icons){
+  if(html)return bookmarkHtml(data,icons)
+  const copy=structuredClone(data)
+  if(icons)for(const link of [...groups(copy).flatMap(g=>g.links),...copy.inbox]){
+    const url=iconUrl(link)
+    if(url)link.icon=url
+  }
+  return JSON.stringify(copy,null,2)
 }

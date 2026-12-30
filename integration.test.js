@@ -54,6 +54,13 @@ try{
   await request('state',second,{data,revision:0},409)
   addItem(data,'boards',{name:'工作'})
   await request('state',first,{data,revision:1})
+  await request('exports','',null,401)
+  await request('exports',first,{kind:'json',revision:1,icons:false},409)
+  const record=await request('exports',first,{kind:'json',revision:2,icons:false})
+  assert.equal((await request('exports',second)).rows[0].id,record.id)
+  assert.deepEqual((await request('exports?id='+record.id,second)).snapshot,data)
+  await request('exports?id='+record.id,'',null,401)
+  await request('exports?id=missing',first,null,404)
   assert.equal((await request('state')).data,undefined)
   await request('title',first,{url:'http://localhost/'},422)
   const updated=(await request('password',first,{password,next})).cookie

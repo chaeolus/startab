@@ -1,8 +1,11 @@
 import { useState, useRef, useLayoutEffect } from 'react'
-import { Plus, Check, SquarePen, Trash2, ArrowUp, ArrowDown, Star, MoreHorizontal, ChevronUp, CornerDownLeft,
-  LoaderCircle, WandSparkles, Download, Upload, Globe, Undo2, Eye, EyeOff } from 'lucide-react'
+import { Plus, Check, SquarePen, Trash2, ArrowUp, ArrowDown, MoreHorizontal, ChevronDown, CornerDownLeft,
+  LoaderCircle, Download, Globe, Undo2, Eye, EyeOff } from 'lucide-react'
 import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
-  validate, bookmarkHtml } from './model.js'
+} from './model.js'
+import { addEngines, engines, suggestions } from './catalog.js'
+import { ImportDialog, ExportDialog, download } from './transfer.jsx'
+import { LibraryDialog } from './library.jsx'
 import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
 import { useUI, IconButton, Handle, SiteIcon, Modal, Actions } from './ui.jsx'
 
@@ -15,29 +18,31 @@ function Toggle({label,checked,set}) {
 function Problem({text}) {return text?<p role="alert" className="problem">{text}</p>:null}
 function fail(e){return e.name==='TimeoutError'?'连接超时，请稍后再试':e.message||'操作失败'}
 
-export function LinkFields({item,group,quick,expanded=true,expand}) {
-  const {notify,close}=useUI()
-  const [url,setUrl]=useState(item?.url||''),[name,setName]=useState(item?.name||''),[note,setNote]=useState(item?.note||'')
+export function LinkFields({item,group,quick,initialUrl=''}) {
+  const {notify,close,open}=useUI()
+  const [url,setUrl]=useState(item?.url||initialUrl),[name,setName]=useState(item?.name||''),[note,setNote]=useState(item?.note||'')
   const [problem,setProblem]=useState(''),[busy,setBusy]=useState(false),[options,choose]=useState([])
-  const input=useRef()
-  async function lookup() {
-    if(options.length){choose([]);return}
+  const input=useRef(), manual=useRef(!!item?.name), last=useRef('')
+  async function lookup(automatic=false) {
+    if(!automatic&&options.length){choose([]);return}
+    if(!url.trim()||quick||busy||(automatic&&(manual.current||last.current===url)))return
+    last.current=url
     setBusy(true);setProblem('')
     try {
       const u=normalize(url)
       const res=await api('title',{url:u})
       if(input.current?.value!==url)return
-      if(!name)setName(res.titles[0])
-      choose([...new Set([...res.titles,new URL(u).hostname])])
-    } catch(e){setProblem(fail(e))} finally {setBusy(false)}
+      if(!manual.current)setName(res.titles[0])
+      if(!automatic)choose([...new Set([...res.titles,new URL(u).hostname])])
+    } catch(e){if(!automatic)setProblem(fail(e))} finally {setBusy(false)}
   }
   async function submit(e) {
     e.preventDefault()
-    if(busy)return
+    if(busy&&(quick||!name.trim()))return
     try {
       const u=normalize(url)
       let title=name.trim()
-    if(quick && !title) {
+      if(quick && !title) {
         setBusy(true)
         try{title=(await api('title',{url:u})).titles[0]}catch{}
       }
@@ -47,33 +52,34 @@ export function LinkFields({item,group,quick,expanded=true,expand}) {
         else linkList(d,group)[group==='inbox'||d.prefs.placement==='top'?'unshift':'push'](link)
       })
       if(quick) {
-        setUrl('');setName('');setNote('');choose([]);setProblem('');expand(false)
+        setUrl('');setName('');setNote('');choose([]);setProblem('')
         requestAnimationFrame(()=>input.current?.focus())
       } else close()
       notify(item?'链接已更新':group==='inbox'?'已加入收集箱':'已添加链接')
     } catch(e){setProblem(fail(e))} finally {setBusy(false)}
   }
   const address=<input ref={input} required data-focus autoFocus={quick} placeholder={quick?'输入网址，快速收集...':'输入URL'}
-    aria-label="地址" value={url} onChange={e=>{setUrl(e.target.value);choose([]);setProblem('')}} disabled={busy} maxLength={4096}/>
+    aria-label="地址" value={url} onChange={e=>{setUrl(e.target.value);choose([]);setProblem('');if(!manual.current)setName('');last.current=''}}
+    onBlur={e=>{if(!quick&&e.relatedTarget?.closest('.inline input'))lookup(true)}} disabled={quick&&busy} maxLength={4096}/>
   return <form className={quick?'quick':'form'} onSubmit={submit}>
     {quick?<div className="inline">{address}
-      <IconButton label={expanded?'收起表单':'展开表单'} onClick={()=>expand(!expanded)}>{expanded?<ChevronUp/>:<MoreHorizontal/>}</IconButton>
+      <IconButton label="添加链接到收集箱" onClick={()=>open('link',{group:'inbox',initialUrl:url})}><MoreHorizontal/></IconButton>
       <button title="快速收集" aria-label="快速收集" type="submit" disabled={busy} className="icon">{busy?<LoaderCircle className="spinner"/>:<CornerDownLeft/>}</button>
     </div>:<Field label="地址">{address}</Field>}
-    {expanded&&<>
+    {!quick&&<>
       <Field label="标题"><div className="inline">
-        <input placeholder="请输入链接标题" maxLength={200} value={name} disabled={busy} onChange={e=>setName(e.target.value)}/>
-        {url&&<IconButton disabled={busy} label="自动获取标题" onClick={lookup}>{busy?<LoaderCircle className="spinner"/>:<WandSparkles/>}</IconButton>}
+        <input placeholder={busy?'正在尝试获取标题...':'请输入链接标题'} maxLength={200} value={name} onChange={e=>{manual.current=!!e.target.value;setName(e.target.value)}}/>
+        {url&&<IconButton disabled={busy} label="自动获取标题" onClick={()=>lookup()}>{busy?<LoaderCircle className="spinner"/>:<MoreHorizontal/>}</IconButton>}
       </div></Field>
-      {options.length>0&&<div className="choices">{options.map(t=><button key={t} type="button" onClick={()=>{setName(t);choose([])}}>{t}</button>)}</div>}
+      {options.length>0&&<div className="choices">{options.map(t=><button key={t} type="button" onClick={()=>{manual.current=true;setName(t);choose([])}}>{t}</button>)}</div>}
       <Field label="备注"><textarea value={note} rows={2} maxLength={100} disabled={busy} onChange={e=>setNote(e.target.value)} placeholder="输入备注"/><small>100字以内</small></Field>
     </>}
     <Problem text={problem}/>
-    {!quick&&<Actions label="提交" disabled={busy}/>}
+    {!quick&&<Actions label={busy&&!name.trim()?'获取标题中…':'提交'} disabled={busy&&!name.trim()}/>}
   </form>
 }
 
-function Group({item,col}) {
+function Group({item,col=0}) {
   const {active,change,close}=useUI()
   const [name,set]=useState(item?.name||'')
   const [column,position]=useState(col)
@@ -118,6 +124,30 @@ function Move({kind,item}) {
   </form></Modal>
 }
 
+function Choice({label,options,value,onChange}){
+  const [show,set]=useState(false)
+  const box=useRef(),trigger=useRef()
+  function choose(v){onChange(v);set(false);trigger.current.focus()}
+  function key(e){
+    if(!['Escape','ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    e.preventDefault();e.stopPropagation()
+    if(e.key==='Escape'){set(false);trigger.current.focus();return}
+    const keys=Object.keys(options)
+    const i=keys.indexOf(value)
+    onChange(keys[e.key==='Home'?0:e.key==='End'?keys.length-1:(i+keys.length+(e.key==='ArrowUp'?-1:1))%keys.length])
+  }
+  return <div className="select choice" ref={box} onKeyDown={key}
+    onBlur={e=>{if(!box.current.contains(e.relatedTarget))set(false)}}>
+    <span>{label}</span>
+    <button ref={trigger} type="button" aria-label={label} aria-expanded={show} aria-haspopup="listbox" onClick={()=>set(!show)}>
+      {options[value]}<ChevronDown size={16}/></button>
+    {show&&<div role="listbox" aria-label={label} className="choice-list">
+      {Object.entries(options).map(([key,title])=><button type="button" key={key} role="option"
+        aria-selected={key===value} onClick={()=>choose(key)}>{title}</button>)}
+    </div>}
+  </div>
+}
+
 function Preferences() {
   const {data,close,change}=useUI()
   const [changes,set]=useState({})
@@ -127,21 +157,19 @@ function Preferences() {
     return ()=>{document.documentElement.dataset.theme=data.prefs.theme}
   },[prefs.theme,data.prefs.theme])
   const toggle=(k,label)=><Toggle label={label} checked={prefs[k]} set={v=>set({...changes,[k]:v})}/>
-  const select=(k,label,options)=><label className="select">{label}
-    <select value={prefs[k]} onChange={e=>set({...changes,[k]:e.target.value})}>
-      {Object.entries(options).map(([id,label])=><option value={id} key={id}>{label}</option>)}
-    </select></label>
+  const select=(k,label,options)=><Choice label={label} options={options} value={prefs[k]} onChange={v=>set({...changes,[k]:v})}/>
   return <Modal title="偏好设置" wide>
     <form className="form preferences" onSubmit={e=>{e.preventDefault();if(!Object.keys(changes).length||change(d=>Object.assign(d.prefs,changes)))close()}}>
       <h3>外观样式</h3>
-      {select('theme','主题',{system:'跟随系统',light:'浅色',dark:'深色'})}
-      {select('width','页面宽度',{960:'窄(960px)',1200:'默认(1200px)',1440:'宽(1440px)',full:'全宽'})}
+      {select('theme','主题',{light:'浅色',dark:'深色',system:'跟随系统'})}
+      {select('width','页面宽度',{960:'窄(960px)',1200:'默认(1200px)',1440:'宽(1440px)',full:'铺满(100%)'})}
       <h3>模块和链接</h3>
       {toggle('newWindow','在新窗口中打开链接')}
       {toggle('singleLine','链接标题显示为单行')}
       {select('notes','链接备注',{always:'始终显示',hover:'鼠标悬停时显示',never:'不显示'})}
       {select('doubleClick','双击模块标题快捷操作',{none:'无',settings:'模块设置',add:'添加链接'})}
       {select('placement','添加链接位于列表的',{top:'顶部',bottom:'底部'})}
+      {toggle('icons','通过 Google 获取公开域名的网站图标')}
       <h3>搜索</h3>
       {toggle('newSearch','在新窗口中打开搜索结果')}
       {toggle('focus','页面加载后自动聚焦搜索框')}
@@ -156,8 +184,10 @@ function Manager({type}) {
   const [editing,set]=useState(list.length?null:{name:'',url:''}),[deleting,del]=useState(null),[problem,err]=useState('')
   const current=boards?data.home:data.engine
   const form=useRef()
+  const [more,show]=useState(false)
+  const available=suggestions.filter(e=>!list.some(x=>x.id!==editing?.id&&x.url===e.url))
   function start(x) {
-    set(x);err('');del(null)
+    set(x);err('');del(null);show(false)
     requestAnimationFrame(()=>form.current?.querySelector('input')?.focus())
   }
   function submit(e) {
@@ -175,43 +205,50 @@ function Manager({type}) {
         if(editing.id)Object.assign(d[type].find(x=>x.id===editing.id),fields)
         else addItem(d,type,fields)
       })
-      start(null)
+      start(editing.id?null:{name:'',url:''})
     }catch(e){err(fail(e))}
   }
   function remove(id) {
     change(d=>removeItem(d,type,id))
     del(null)
   }
+  const inline=editing&&<form ref={form} className="manager-edit" onSubmit={submit}>
+    <div className="edit-fields">
+      <input data-focus required aria-label={noun+'名称'} value={editing.name} placeholder={boards?'输入面板名称...':'输入名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
+      {!boards&&<><IconButton label="选择常用搜索引擎" disabled={!available.length} onClick={()=>show(!more)}><MoreHorizontal/></IconButton>
+        <input required aria-label="搜索地址" value={editing.url} placeholder="输入地址... (用 %s 代替关键词)" maxLength={4096} onChange={e=>set({...editing,url:e.target.value})}/></>}
+    </div>
+    <button type="submit" className="icon" aria-label="保存"><Check/></button>
+    <IconButton label="取消" onClick={()=>start(null)}><Undo2/></IconButton>
+    {more&&<div className="engine-choices">{available.map(e=><button key={e.url} type="button" onClick={()=>{set({...editing,...e});show(false)}}>
+      <SiteIcon item={e}/>{e.name}</button>)}</div>}
+    <Problem text={problem}/>
+  </form>
   return <Modal title={noun+'管理'} wide>
     <div className="manager-list">
       {list.map((x,i)=><div key={x.id} data-drop={type} data-item={x.id} className="manager-row">
         <Handle item={x} kind={type}/>
+        {x.id===editing?.id?inline:<>
         {!boards&&<SiteIcon item={x}/>}
         <div className="item-text"><button title={boards?'切换面板':'选用此引擎'} onClick={()=>{
           if(boards)switchBoard(x.id);else change(d=>{d.engine=x.id})
           close()
         }}>{x.name}</button>{boards&&x.id===current&&!data.prefs.remember&&<em>(默认)</em>}
           {!boards&&<small className="truncate">{x.url}</small>}</div>
-        <div className="controls">
+        {deleting===x.id?<div className="verify"><span>{boards?'确认删除面板及全部内容？':'确认删除？'}</span>
+          <IconButton label="确认删除" className="danger" onClick={()=>remove(x.id)}><Check/></IconButton>
+          <IconButton label="取消删除" onClick={()=>del(null)}><Undo2/></IconButton></div>:<div className="controls">
           <IconButton label="上移" disabled={!i} onClick={()=>change(d=>transfer(d[type],d[type],x.id,list[i-1].id))}><ArrowUp/></IconButton>
           <IconButton label="下移" disabled={i===list.length-1} onClick={()=>change(d=>transfer(d[type],d[type],x.id,list[i+2]?.id))}><ArrowDown/></IconButton>
-          {boards&&!data.prefs.remember&&current!==x.id&&<IconButton label="设为默认" className={current===x.id?'active':''}
-            onClick={()=>change(d=>{d[boards?'home':'engine']=x.id})}><Star fill={current===x.id?'currentColor':'none'}/></IconButton>}
+          {boards&&!data.prefs.remember&&current!==x.id&&<button className="set-default" onClick={()=>change(d=>{d.home=x.id})}>设为默认</button>}
           <IconButton label={'编辑'+noun} onClick={()=>start({...x})}><SquarePen/></IconButton>
           <IconButton label={'删除'+noun} onClick={()=>{start(null);del(x.id)}}><Trash2/></IconButton>
-        </div>
-        {deleting===x.id&&<div className="verify">删除{boards?'面板及所有内容':'此引擎'}？
-          <button onClick={()=>del(null)}>取消</button><button className="danger" onClick={()=>remove(x.id)}>确认删除</button></div>}
+        </div>}</>}
       </div>)}
     </div>
     <div className="manager-foot">
-      {editing?<form ref={form} className="form inset" onSubmit={submit}>
-        <div className="inline"><input data-focus required aria-label={noun+'名称'} value={editing.name} placeholder={'输入'+noun+'名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
-          <button type="submit" className="icon" aria-label="保存"><Check/></button>
-          <IconButton label="取消" onClick={()=>start(null)}><Undo2/></IconButton></div>
-        {!boards&&<input required aria-label="搜索地址" value={editing.url} placeholder="https://example.com/search?q=%s" maxLength={4096} onChange={e=>set({...editing,url:e.target.value})}/>}
-        <Problem text={problem}/>
-      </form>:<button className="btn add" onClick={()=>start({name:'',url:''})}><Plus size={16}/>添加{noun}</button>}
+      {editing&&!editing.id?inline:<button className="btn add" onClick={()=>start({name:'',url:''})}><Plus size={16}/>添加{noun}</button>}
+      {!boards&&engines.some(e=>!list.some(v=>v.url===e.url||v.name===e.name))&&<button className="add-defaults" onClick={()=>change(addEngines)}>补全默认搜索引擎</button>}
       <div className="manager-end">{boards?<Toggle label="将最后使用的面板作为默认面板" checked={data.prefs.remember}
         set={value=>change(d=>{d.prefs.remember=value;if(value)d.last=active})}/>:<p>提示：在搜索引擎 URL 中使用 <b>%s</b> 代替搜索关键词</p>}
       <button className="btn" onClick={close}>完成</button></div>
@@ -274,66 +311,44 @@ function Password() {
   </Modal>
 }
 
-function download(html=false) {
-  const data=snapshot().data
-  const file=new Blob([html?bookmarkHtml(data):JSON.stringify(data,null,2)],{type:html?'text/html;charset=utf-8':'application/json'})
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(file)
-  a.download='startab-'+new Date().toISOString().slice(0,10)+(html?'.html':'.json')
-  a.click()
-  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-}
-
-function Backup({conflict}) {
-  const {data,close,notify,change}=useUI()
-  const [file,set]=useState(null),[problem,err]=useState(''),[choice,pick]=useState(null)
+function Conflict() {
+  const {close,notify}=useUI()
+  const [problem,err]=useState(''),[choice,pick]=useState('')
+  const backup=kind=>download({kind,created:Date.now()},snapshot().data)
   async function restore(e) {
     e.preventDefault()
     try {
-      if(conflict)await resolveConflict(choice==='mine')
-      else {
-        edit(d=>{Object.assign(d,file)})
-        switchBoard(file.prefs.remember?file.last:file.home)
-      }
-      close();notify(conflict?'版本选择已保存':'备份已恢复')
+      await resolveConflict(choice==='mine')
+      close();notify('版本选择已保存')
     }catch(e){err(fail(e))}
   }
-  return <Modal title={conflict?'云端已有更新':'数据导出与恢复'}>
+  return <Modal title="云端已有更新">
     <form className="form" onSubmit={restore}>
-      <p className="hint">{conflict?'另一台设备已保存新版本。请先备份当前修改，再选择要保留的版本。':'JSON 包含全部面板、收集箱、搜索引擎和设置。HTML 可导入浏览器。'}</p>
-      <div className="backup"><button type="button" className="btn" onClick={()=>download()}><Download/>JSON 备份</button>
-        <button type="button" className="btn" onClick={()=>download(true)}><Globe/>HTML 书签</button></div>
-      {conflict?<Field label="保留版本"><select required value={choice||''} onChange={e=>pick(e.target.value)}>
+      <p className="hint">另一台设备已保存新版本。请先备份当前修改，再选择要保留的版本。</p>
+      <div className="backup"><button type="button" className="btn" onClick={()=>backup('json')}><Download/>JSON 备份</button>
+        <button type="button" className="btn" onClick={()=>backup('html')}><Globe/>HTML 书签</button></div>
+      <Field label="保留版本"><select required value={choice} onChange={e=>pick(e.target.value)}>
         <option value="">请选择</option><option value="cloud">读取云端，放弃本机修改</option><option value="mine">保留本机，覆盖云端内容</option>
-      </select></Field>:<label className="file"><Upload size={16}/>选择 JSON 备份文件<input type="file" accept=".json" onChange={async e=>{
-        const f=e.target.files[0];set(null);err('')
-        if(!f)return
-        try{
-          if(f.size>5000000)throw Error('备份文件过大')
-          set(validate(JSON.parse(await f.text())))
-        } catch {err('无效的 startab 备份文件')}
-      }}/></label>}
-      {!conflict&&<Toggle label="通过 Google 获取公开域名的网站图标" checked={data.prefs.icons} set={v=>change(d=>{d.prefs.icons=v})}/>}
-      {file&&<p className="problem">将使用备份中的 {file.boards.length} 个面板和 {groups(file).length} 个模块覆盖云端现有数据，请先导出备份。</p>}
+      </select></Field>
       <Problem text={problem}/>
-      {(file||choice)&&<Actions alarm label={conflict?'确认选择':'确认覆盖'}/>}
+      {choice&&<Actions alarm label="确认选择"/>}
     </form>
   </Modal>
 }
 
 export function Editor({modal}) {
-  const {data,close}=useUI()
+  const {data}=useUI()
   switch(modal.type) {
-    case 'confirm':return <Modal title={modal.title}><form className="form" onSubmit={e=>{e.preventDefault();modal.run();close()}}>
-      <p>{modal.message}</p><Actions label="确认删除" alarm/></form></Modal>
+    case 'library':return <LibraryDialog/>
     case 'group':return <Group {...modal}/>
-    case 'link':return <Modal title={modal.item?'编辑链接':'添加链接到：'+groups(data).find(g=>g.id===modal.group)?.name}><LinkFields {...modal}/></Modal>
+    case 'link':return <Modal title={modal.item?'编辑链接':modal.group==='inbox'?'添加链接到 收集箱':'添加链接到：'+groups(data).find(g=>g.id===modal.group)?.name}><LinkFields {...modal}/></Modal>
     case 'move':return <Move {...modal}/>
     case 'prefs':return <Preferences/>
     case 'engines':
     case 'boards':return <Manager type={modal.type}/>
     case 'password':return <Password/>
-    case 'conflict':
-    case 'backup':return <Backup conflict={modal.type==='conflict'}/>
+    case 'backup':return <ExportDialog/>
+    case 'import':return <ImportDialog/>
+    case 'conflict':return <Conflict/>
   }
 }

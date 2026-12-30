@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Search, CornerDownLeft, Archive, Menu, UserRoundCog, LayoutGrid, LockKeyhole,
   CloudDownload, LogOut, CloudCheck, CloudOff, LoaderCircle, LayoutPanelTop, MoreHorizontal, BookmarkPlus,
-  SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast
+  SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast, Upload, Check, Library
 } from 'lucide-react'
 import { groups, findLink, locate, preferences } from './model.js'
 import { subscribe, snapshot, load, edit, switchBoard, logout, save, refresh } from './store.js'
 import { UI, useUI, Handle, IconButton, SiteIcon, Popup } from './ui.jsx'
 import { Editor, LinkFields, LoginPage } from './editors.jsx'
+import { EmptyBoard } from './library.jsx'
 import './app.css'
+import './components.css'
 
 function SearchBox() {
   const {data,change,open,notify}=useUI()
@@ -60,7 +62,7 @@ function SearchBox() {
         if(!engine)return open('engines')
         setEngines(true);setShow(!show||!engines);setIndex(-1);input.current.focus()
       }}>
-        {engine&&data.prefs.icons?<SiteIcon item={engine}/>:<Search/>}
+        {engine?<SiteIcon item={engine}/>:<Search/>}
       </IconButton>
       <input aria-label="搜索" ref={input} placeholder={engine?'使用 '+engine.name+' 进行搜索...':'搜索书签'} autoComplete="off" value={q}
         onClick={()=>{setEngines(false);setShow(!!needle);setIndex(-1)}}
@@ -101,7 +103,7 @@ function Header({sidebar,toggle}) {
       ['偏好设置',UserRoundCog,()=>open('prefs')],['面板管理',LayoutGrid,()=>open('boards')],
       ['搜索引擎',Search,()=>open('engines')],
       ['修改密码',LockKeyhole,()=>open('password')],
-      ['数据导出',CloudDownload,()=>open('backup')],['-'],
+      ['数据导出',CloudDownload,()=>open('backup')],['数据导入',Upload,()=>open('import')],['-'],
       ['退出登录',LogOut,()=>logout().catch(e=>notify(e.message))]
     ])
   }
@@ -132,16 +134,18 @@ function LinkRow({item,group}) {
   const {data,open,menu,change,notify}=useUI()
   const {singleLine,notes,newWindow}=data.prefs
   const inbox=group==='inbox'
+  const [confirm,ask]=useState(false)
   function remove(){
-    open('confirm',{title:'删除链接',message:'确定删除「'+item.name+'」吗？',run:()=>change(d=>{
+    change(d=>{
       const list=findLink(d,item.id);list.splice(list.findIndex(l=>l.id===item.id),1)
-    })})
+    })
   }
+  const modify=()=>open('link',{group,item})
   function actions(e) {
-    menu(e,[['编辑链接',SquarePen,()=>open('link',{group,item})],
+    menu(e,[['编辑链接',SquarePen,modify],
       ['复制网址',Copy,async()=>{try{await navigator.clipboard.writeText(item.url);notify('网址已复制')}catch{notify('浏览器未允许复制')}}],
       ['移动到',ArrowRightLeft,()=>open('move',{item,kind:'link'})],
-      ['-'],['删除链接',Trash2,remove,'danger']])
+      ['-'],['删除链接',Trash2,remove,'confirm']])
   }
   return <div className={'row'+(inbox?' collected':'')} data-drop="link" data-dest={group} data-item={item.id}>
     <Handle item={item} kind="link" onClick={()=>open('move',{item,kind:'link'})}/>
@@ -149,10 +153,17 @@ function LinkRow({item,group}) {
       <SiteIcon item={item}/>
       <span className="link-text"><span className={singleLine?'truncate':''}>{item.name}</span>
         {item.note&&notes==='always'&&<small>{item.note}</small>}
-        {inbox&&<small className="truncate">{item.url}</small>}
+        {inbox&&<small className="truncate">{new URL(item.url).hostname}</small>}
       </span>
     </a>
-    <IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>
+    {inbox?<div className={'inbox-tools'+(confirm?' confirming':'')}>
+      {confirm?<><span>确认删除</span>
+        <IconButton label="确认删除" onClick={remove}><Check/></IconButton>
+        <IconButton label="取消删除" onClick={()=>ask(false)}><X/></IconButton></>:<>
+        <IconButton label="编辑链接" onClick={modify}><SquarePen/></IconButton>
+        <IconButton label="移动到" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft/></IconButton>
+        <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2/></IconButton></>}
+    </div>:<IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>}
   </div>
 }
 
@@ -163,10 +174,9 @@ function Card({group,col}) {
   function actions(e){
     menu(e,[['添加链接',BookmarkPlus,add],['-'],['模块设置',SquarePen,settings],
       ['移动到',ArrowRightLeft,()=>open('move',{item:group,kind:'group'})],
-      ['-'],['删除模块',Trash2,()=>open('confirm',{title:'删除模块',
-        message:'将删除「'+group.name+'」及其中的 '+group.links.length+' 个链接，无法恢复。',run:()=>change(d=>{
-          const list=locate(d,group.id);list.splice(list.findIndex(x=>x.id===group.id),1)
-        })}),'danger']])
+      ['-'],['删除模块',Trash2,()=>change(d=>{
+        const list=locate(d,group.id);list.splice(list.findIndex(x=>x.id===group.id),1)
+      }),'confirm',group.links.length?'包含 '+group.links.length+' 条链接，无法恢复':'']])
   }
   const dbl={add,settings}[data.prefs.doubleClick]
   return <article data-drop="group" data-dest={col} data-item={group.id}>
@@ -184,7 +194,6 @@ function Card({group,col}) {
 
 function Sidebar({toggle}) {
   const {data,notify}=useUI()
-  const [expanded,expand]=useState(false)
   const dates=new Map()
   for (const item of data.inbox) {
     const date=item.created?new Date(item.created):null
@@ -197,7 +206,7 @@ function Sidebar({toggle}) {
       <IconButton label="刷新收集箱" onClick={async()=>{await refresh();notify(snapshot().offline?'云端连接失败':'收集箱已刷新')}}><RefreshCw/></IconButton>
       <IconButton label="收起收集箱" onClick={toggle}><ChevronLast/></IconButton>
     </div>
-    <LinkFields group="inbox" quick expanded={expanded} expand={expand}/>
+    <LinkFields group="inbox" quick/>
     <div className="inbox-list" data-drop="link" data-dest="inbox">
       {[...dates].map(([day,items])=><section key={day}><h3>{day} <small>{items.length}条</small></h3>
         {items.map(l=><LinkRow key={l.id} item={l} group="inbox"/>)}</section>)}
@@ -218,6 +227,7 @@ function Workspace() {
     return ()=>window.removeEventListener('keydown',escape)
   },[])
   const board=data.boards.find(b=>b.id===active)
+  useEffect(()=>{document.title=board?board.name+' - startab':'startab';return ()=>{document.title='startab'}},[board?.name])
   return <div className={side?'workspace sidebar':'workspace'} style={{'--width':data.prefs.width==='full'?'100%':data.prefs.width+'px'}}>
     <div className="surface">
       <Header sidebar={side} toggle={()=>toggle(!side)}/>
@@ -225,9 +235,8 @@ function Workspace() {
         <button onClick={()=>conflict?open('conflict'):save()}>
           {conflict?'处理冲突':'重试'}</button>
         <button onClick={()=>open('backup')}>备份</button></div>}
-      {!board?<main className="first-board">
-        <button className="btn" onClick={()=>open('boards')}><Plus/>添加面板</button>
-      </main>:<main className="wrap" key={board.id} aria-label={board.name}>
+      {!board?<main><EmptyBoard first/></main>:<main className="wrap" key={board.id} aria-label={board.name}>
+        {!board.columns.some(c=>c.length)&&<EmptyBoard/>}
         {board.columns.map((col,index)=>
           <section className="column" key={index} data-drop="group" data-dest={index}>
             {col.map(group=><Card key={group.id} col={index} group={group}/>)}
@@ -235,6 +244,9 @@ function Workspace() {
               title="添加模块" onClick={()=>open('group',{col:index})}><LayoutPanelTop size={18}/></button>
           </section>)}
       </main>}
+      {board?.columns.some(c=>c.length)&&<div className="library-toggle wrap">
+        <button onClick={()=>open('library')}><Library size={16}/>从库中选择...</button>
+      </div>}
     </div>
     {side&&<><button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/><Sidebar toggle={()=>toggle(false)}/></>}
   </div>

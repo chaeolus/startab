@@ -1,4 +1,5 @@
-import { initialState, startBoard, validate } from './model.js'
+import { startBoard, validate } from './model.js'
+import { newWorkspace } from './catalog.js'
 
 export async function api(path,body,method=body?'POST':'GET') {
   const response = await fetch('/api/'+path,{
@@ -38,7 +39,7 @@ export async function load() {
   try {
     const remote=await api('state')
     if(epoch!==id)return
-    if(remote.signedIn) replace(remote.data?validate(remote.data):initialState(),remote)
+    if(remote.signedIn) replace(remote.data?validate(remote.data):newWorkspace(),remote)
     else lock(remote.configured)
   } catch { if(epoch===id)lock(true,true) }
 }
@@ -58,7 +59,7 @@ export async function login(username,password) {
     if(!view.conflict) save()
     return
   }
-  replace(remote.data?validate(remote.data):initialState(),remote)
+  replace(remote.data?validate(remote.data):newWorkspace(),remote)
 }
 
 export async function logout() {
@@ -108,7 +109,7 @@ export async function resolveConflict(keepMine) {
   if(keepMine) {
     patch({revision:remote.revision,conflict:false,error:''})
     await save()
-  } else replace(remote.data||initialState(),remote)
+  } else replace(remote.data||newWorkspace(),remote)
 }
 
 let checking=false

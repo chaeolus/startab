@@ -12,7 +12,7 @@ function populated(){
   ]})
   return d
 }
-test('首次登录不创建面板、搜索引擎、书签或偏好',()=>{
+test('清空后的工作区可以不含面板、搜索引擎、书签或偏好',()=>{
   const d=initialState()
   assert.deepEqual(d,{schema:1,boards:[],engines:[],inbox:[],home:null,last:null,engine:null,prefs:{}})
   assert.equal(startBoard(d),null)

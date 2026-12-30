@@ -73,7 +73,15 @@ export class Account extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, n INTEGER, until INTEGER)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS exports (id TEXT PRIMARY KEY, created INTEGER, kind TEXT, icons INTEGER, snapshot TEXT)')
   }
+  async cleanExports(){
+    const day=86400000
+    this.sql.exec('DELETE FROM exports WHERE created<=?',Date.now()-day)
+    const next=this.sql.exec('SELECT MIN(created) AS first FROM exports').one().first
+    if(next!=null)await this.ctx.storage.setAlarm(next+day)
+  }
+  async alarm(){await this.cleanExports()}
   get(key) {
     const row=this.sql.exec('SELECT v FROM kv WHERE k=?',key).toArray()[0]
     return row ? JSON.parse(row.v) : null
@@ -123,6 +131,26 @@ export class Account extends DurableObject {
       return json({signedIn:false},200,cookie('',isSecure))
     }
     if(!login && !authorized) return action==='GET /api/state' ? json({signedIn:false,configured:true}) : denied()
+    if(action==='POST /api/exports'){
+      if(!['html','json'].includes(body.kind)||typeof body.icons!=='boolean')return error('请选择导出格式')
+      const saved=this.get('data')
+      if(!saved||body.revision!==this.get('revision'))return error('请先同步最新数据后再导出',409)
+      const id=crypto.randomUUID(),created=Date.now()
+      this.sql.exec('INSERT INTO exports VALUES (?,?,?,?,?)',id,created,body.kind,Number(body.icons),JSON.stringify(saved))
+      await this.cleanExports()
+      return json({id,created,kind:body.kind,icons:body.icons})
+    }
+    if(action==='GET /api/exports'){
+      const after=Date.now()-86400000
+      const id=url.searchParams.get('id')
+      if(id){
+        const row=this.sql.exec('SELECT * FROM exports WHERE id=? AND created>?',id,after).toArray()[0]
+        if(!row)return error('此记录已过期',404)
+        return json({...row,snapshot:JSON.parse(row.snapshot)})
+      }
+      const rows=this.sql.exec('SELECT id,created,kind,icons FROM exports WHERE created>? ORDER BY created DESC',after).toArray()
+      return json({rows})
+    }
     if(login || change) {
       if(typeof body.password!=='string'||body.password.length>256) return error('请输入有效密码')
       if(change && (typeof body.next!=='string'||body.next.trim().length<12||body.next.length>256||body.next===body.password))

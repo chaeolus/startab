@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useRef, useLayoutEffect } from 'react'
 import { GripVertical, X, Check, ChevronRight } from 'lucide-react'
-import { publicHost, transfer, locate, findLink, linkList } from './model.js'
+import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { switchBoard, snapshot } from './store.js'
 
 export const UI=createContext(null)
@@ -13,17 +13,17 @@ export function SiteIcon({item}) {
   const {data}=useUI()
   const host=new URL(item.url).hostname
   const [failed,setFailed]=useState('')
-  if(!data.prefs.icons) return null
   // Only the hostname goes to the favicon service. Private hosts use a monogram.
   const hue=Array.from(host).reduce((n,c)=>(n*7+c.charCodeAt(0))%360,0)
-  return publicHost(host) && failed!==host
-    ? <img className="siteicon" src={'https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host)}
+  return data.prefs.icons && iconUrl(item) && failed!==host
+    ? <img className="siteicon" src={iconUrl(item)}
         onError={()=>setFailed(host)} referrerPolicy="no-referrer" loading="lazy" alt=""/>
     : <span className="monogram" style={{background:'hsl('+hue+' 52% 50%)'}} aria-hidden>{Array.from(item.name)[0]}</span>
 }
 
 export function Popup({popup,dismiss}) {
   const ref=useRef()
+  const [confirm,ask]=useState(null)
   useLayoutEffect(()=>{
     const el=ref.current
     const {left,right,top,bottom}=popup.rect
@@ -37,7 +37,8 @@ export function Popup({popup,dismiss}) {
         e.preventDefault()
         const list=[...el.querySelectorAll('button')]
         const i=list.indexOf(document.activeElement)
-        list[(i+list.length+(e.key==='ArrowUp'?-1:1))%list.length]?.focus()
+        const next=i<0?(e.key==='ArrowUp'?list.length-1:0):(i+list.length+(e.key==='ArrowUp'?-1:1))%list.length
+        list[next]?.focus()
       }
     }
     document.addEventListener('pointerdown',outside)
@@ -51,9 +52,13 @@ export function Popup({popup,dismiss}) {
       window.removeEventListener('resize',dismiss)
       window.removeEventListener('scroll',outside,true)
     }
-  },[popup])
-  return <div className={'popup '+(popup.start?'context':'')} ref={ref} role="menu">{popup.items.filter(Boolean).map(([name,Icon,run,flag],i)=>
-    name==='-'?<hr key={i}/>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
+  },[popup,confirm])
+  return <div className={'popup '+(popup.start?'context':'')} ref={ref} role="menu">{popup.items.filter(Boolean).map(([name,Icon,run,flag,hint],i)=>
+    name==='-'?<hr key={i}/>:confirm===i?<div key={i} className="popup-confirm">
+      <span>确认删除</span><IconButton label="确认删除" onClick={()=>{dismiss();run()}}><Check/></IconButton>
+      <IconButton label="取消删除" onClick={()=>ask(null)}><X/></IconButton>
+      {hint&&<small>{hint}</small>}</div>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
+      if(flag==='confirm')return ask(i)
       dismiss();run()
     }}>{Icon && <Icon size={16}/>}<span>{name}</span>{flag===true?<Check size={15}/>:flag==='more'?<ChevronRight size={14}/>:null}</button>)}</div>
 }
