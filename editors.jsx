@@ -5,7 +5,6 @@ import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, 
 } from './model.js'
 import { addEngines, engines, suggestions } from './catalog.js'
 import { ImportDialog, ExportDialog, download } from './transfer.jsx'
-import { LibraryDialog } from './library.jsx'
 import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
 import { useUI, IconButton, Handle, SiteIcon, Modal, Actions } from './ui.jsx'
 
@@ -339,7 +338,6 @@ function Conflict() {
 export function Editor({modal}) {
   const {data}=useUI()
   switch(modal.type) {
-    case 'library':return <LibraryDialog/>
     case 'group':return <Group {...modal}/>
     case 'link':return <Modal title={modal.item?'编辑链接':modal.group==='inbox'?'添加链接到 收集箱':'添加链接到：'+groups(data).find(g=>g.id===modal.group)?.name}><LinkFields {...modal}/></Modal>
     case 'move':return <Move {...modal}/>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialState, validate, removeItem, groups, exportText } from './model.js'
-import { addEngines, newWorkspace, appendSelected, suggestions, catalog } from './catalog.js'
+import { addEngines, newWorkspace, suggestions } from './catalog.js'
 import { parseFile, stats, combine } from './imports.js'
 
 function example(){
@@ -20,18 +20,6 @@ test('初始仅提供原站七个引擎和 DuckDuckGo，删除后不重新创建
   assert.deepEqual(validate(d),initialState())
   addEngines(d);addEngines(d)
   assert.equal(d.engines.length,8)
-})
-test('只导入主动勾选的模块和链接，链接可独立编辑',()=>{
-  const b={columns:[[],[],[],[],[]]}
-  appendSelected(b,new Set())
-  assert.equal(b.columns.flat().length,0)
-  appendSelected(b,new Set([catalog[1].links[0].url]))
-  assert.equal(b.columns.flat().length,1)
-  assert.equal(b.columns[0][0].links.length,1)
-  const d=newWorkspace()
-  appendSelected(b,new Set(catalog.flatMap(g=>g.links.map(l=>l.url))))
-  d.boards=[{id:'one',name:'A',...b}];d.home=d.last='one'
-  validate(d)
 })
 test('原站 JSON 保持面板、列、模块顺序、备注和收集时间',()=>{
   const raw=example(),parsed=parseFile('\ufeff'+JSON.stringify(raw))

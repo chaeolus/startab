@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Search, CornerDownLeft, Archive, Menu, UserRoundCog, LayoutGrid, LockKeyhole,
   CloudDownload, LogOut, CloudCheck, CloudOff, LoaderCircle, LayoutPanelTop, MoreHorizontal, BookmarkPlus,
-  SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast, Upload, Check, Library
+  SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast, Upload, Check
 } from 'lucide-react'
 import { groups, findLink, locate, preferences } from './model.js'
 import { subscribe, snapshot, load, edit, switchBoard, logout, save, refresh } from './store.js'
@@ -244,9 +244,6 @@ function Workspace() {
               title="添加模块" onClick={()=>open('group',{col:index})}><LayoutPanelTop size={18}/></button>
           </section>)}
       </main>}
-      {board?.columns.some(c=>c.length)&&<div className="library-toggle wrap">
-        <button onClick={()=>open('library')}><Library size={16}/>从库中选择...</button>
-      </div>}
     </div>
     {side&&<><button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/><Sidebar toggle={()=>toggle(false)}/></>}
   </div>
