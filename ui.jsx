@@ -1,0 +1,177 @@
+import { createContext, useContext, useState, useRef, useLayoutEffect } from 'react'
+import { GripVertical, X, Check, ChevronRight } from 'lucide-react'
+import { publicHost, transfer, locate, findLink, linkList } from './model.js'
+import { switchBoard, snapshot } from './store.js'
+
+export const UI=createContext(null)
+export const useUI=()=>useContext(UI)
+export function IconButton({label,children,className='',...rest}) {
+  return <button type="button" aria-label={label} title={label} className={'icon '+className} {...rest}>{children}</button>
+}
+
+export function SiteIcon({item}) {
+  const {data}=useUI()
+  const host=new URL(item.url).hostname
+  const [failed,setFailed]=useState('')
+  if(!data.prefs.icons) return null
+  // Only the hostname goes to the favicon service. Private hosts use a monogram.
+  const hue=Array.from(host).reduce((n,c)=>(n*7+c.charCodeAt(0))%360,0)
+  return publicHost(host) && failed!==host
+    ? <img className="siteicon" src={'https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host)}
+        onError={()=>setFailed(host)} referrerPolicy="no-referrer" loading="lazy" alt=""/>
+    : <span className="monogram" style={{background:'hsl('+hue+' 52% 50%)'}} aria-hidden>{Array.from(item.name)[0]}</span>
+}
+
+export function Popup({popup,dismiss}) {
+  const ref=useRef()
+  useLayoutEffect(()=>{
+    const el=ref.current
+    const {left,right,top,bottom}=popup.rect
+    el.style.left=Math.max(8,Math.min(innerWidth-el.offsetWidth-8,popup.start?left:right-el.offsetWidth))+'px'
+    el.style.top=Math.max(8,bottom+2+el.offsetHeight<innerHeight?bottom+2:top-2-el.offsetHeight)+'px'
+    popup.anchor.dataset.open='true'
+    const outside=e=>{ if(!el.contains(e.target)&&!popup.anchor.contains(e.target)) dismiss() }
+    const key=e=>{
+      if(e.key==='Escape') {dismiss();popup.anchor.focus()}
+      if(['ArrowDown','ArrowUp'].includes(e.key)){
+        e.preventDefault()
+        const list=[...el.querySelectorAll('button')]
+        const i=list.indexOf(document.activeElement)
+        list[(i+list.length+(e.key==='ArrowUp'?-1:1))%list.length]?.focus()
+      }
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',key)
+    window.addEventListener('resize',dismiss)
+    window.addEventListener('scroll',outside,true)
+    return ()=>{
+      delete popup.anchor.dataset.open
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('keydown',key)
+      window.removeEventListener('resize',dismiss)
+      window.removeEventListener('scroll',outside,true)
+    }
+  },[popup])
+  return <div className={'popup '+(popup.start?'context':'')} ref={ref} role="menu">{popup.items.filter(Boolean).map(([name,Icon,run,flag],i)=>
+    name==='-'?<hr key={i}/>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
+      dismiss();run()
+    }}>{Icon && <Icon size={16}/>}<span>{name}</span>{flag===true?<Check size={15}/>:flag==='more'?<ChevronRight size={14}/>:null}</button>)}</div>
+}
+
+export function Modal({title,children,wide=false}) {
+  const {close}=useUI()
+  const ref=useRef()
+  useLayoutEffect(()=>{
+    const d=ref.current
+    d.showModal()
+    d.querySelector('[data-focus]')?.focus()
+    return ()=>d.close()
+  },[])
+  return <dialog className={wide?'wide':''} aria-label={title} ref={ref} onCancel={e=>{e.preventDefault();close()}}
+    onClick={e=>{if(e.target===ref.current) {
+      const r=e.target.getBoundingClientRect()
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) close()
+    }}}>
+    <IconButton label="关闭" className="dismiss" onClick={close}><X/></IconButton>
+    <div className="modal-top"><h2>{title}</h2></div>
+    {children}
+  </dialog>
+}
+export function Actions({label='保存',disabled=false,alarm=false,only=false}) {
+  const {close}=useUI()
+  return <div className="actions">
+    {!only && <button className="btn" type="button" onClick={close}>取消</button>}
+    <button disabled={disabled} type="submit" className={'btn '+(alarm?'red':'primary')}>{label}</button>
+  </div>
+}
+
+function drag(event,kind,item,change,notify) {
+  if (event.button!==0 || !event.isPrimary) return
+  event.preventDefault()
+  const x=event.clientX,y=event.clientY
+  const original=snapshot().active
+  const ghost=document.createElement('div')
+  ghost.className='ghost'
+  ghost.textContent=item.name
+  const parent=event.target.closest('dialog')||document.body
+  let hoverTimer,hovered='',target=null,before=null,moving=false,scrollFrame,point
+  function paint() {
+    target?.removeAttribute('data-insert')
+    const {clientX:x,clientY:y}=point
+    ghost.style.transform='translate('+ (x+12)+'px,'+(y+12)+'px)'
+    const node=document.elementFromPoint(x,y)
+    const board=['link','group'].includes(kind) && node?.closest('[data-board]')?.dataset.board
+    if(board!==hovered){
+      clearTimeout(hoverTimer)
+      hovered=board
+      if(board&&snapshot().active!==board) hoverTimer=setTimeout(()=>switchBoard(board,true),440)
+    }
+    target=node?.closest('[data-drop="'+kind+'"]')||null
+    if(!target)return
+    const rect=target.getBoundingClientRect()
+    before=target.dataset.item && y<rect.top+rect.height/2 ? target.dataset.item : null
+    let marker=before?'before':'after'
+    if(!target.dataset.item) marker='inside'
+    if(target.dataset.item && !before) {
+      const next=target.nextElementSibling
+      if(next?.dataset.drop===kind) before=next.dataset.item||null
+    }
+    target.dataset.insert=marker
+  }
+  function autoScroll() {
+    const {clientX,clientY}=point
+    const list=document.elementFromPoint(clientX,clientY)?.closest('.inbox-list, .manager-list')
+    const {top,bottom}=list?.getBoundingClientRect()||{top:0,bottom:innerHeight}
+    const delta=clientY<top+40?-10:clientY>bottom-40?10:0
+    if(delta){(list||window).scrollBy(0,delta);paint()}
+    scrollFrame=requestAnimationFrame(autoScroll)
+  }
+  function move(e) {
+    point=e
+    if(!moving && Math.hypot(e.clientX-x,e.clientY-y)<5)return
+    if(!moving){
+      moving=true
+      document.body.dataset.moving=kind
+      parent.append(ghost)
+      autoScroll()
+    }
+    paint()
+  }
+  function done(e) {
+    window.removeEventListener('pointermove',move)
+    window.removeEventListener('pointerup',done)
+    window.removeEventListener('pointercancel',done)
+    window.removeEventListener('blur',done)
+    window.removeEventListener('keydown',esc,true)
+    cancelAnimationFrame(scrollFrame)
+    clearTimeout(hoverTimer)
+    ghost.remove()
+    delete document.body.dataset.moving
+    if(!moving)return
+    target?.removeAttribute('data-insert')
+    if(!target?.isConnected||e.type!=='pointerup'){
+      switchBoard(original,true);return
+    }
+    const dest=target.dataset.dest
+    const active=snapshot().active
+    change(data=>{
+      if(kind==='group') transfer(locate(data,item.id),data.boards.find(b=>b.id===active).columns[+dest],item.id,before)
+      else if(kind==='link') transfer(findLink(data,item.id),linkList(data,dest),item.id,before)
+      else transfer(data[kind],data[kind],item.id,before)
+      if(data.prefs.remember)data.last=active
+    })
+    if(active!==original) notify('已移至当前面板')
+  }
+  function esc(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(e)}}
+  window.addEventListener('pointermove',move)
+  window.addEventListener('pointerup',done)
+  window.addEventListener('pointercancel',done)
+  window.addEventListener('blur',done)
+  window.addEventListener('keydown',esc,true)
+}
+
+export function Handle({kind,item,onClick}) {
+  const {change,notify}=useUI()
+  return <IconButton label={'拖动排序 · '+item.name} className="handle" onPointerDown={e=>drag(e,kind,item,change,notify)}
+    onClick={e=>{if(!e.detail)onClick?.()}}><GripVertical size={15}/></IconButton>
+}

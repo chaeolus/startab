@@ -1,0 +1,31 @@
+{
+  "name": "startab",
+  "version": "1.0.0",
+  "private": true,
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_PASSWORD": {
+        "description": "为个人导航设置 12 至 256 位独立初始密码。请在密码管理器中生成并保存，不要使用公开的示例值。"
+      },
+      "ACCOUNTS": { "description": "使用 SQLite Durable Object 保存个人书签、设置与登录状态。" }
+    }
+  },
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "build": "node build.js",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "node --test model.test.js",
+    "test:integration": "npm run build && node integration.test.js"
+  },
+  "dependencies": {
+    "lucide-react": "1.97.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "wrangler": "4.177.0"
+  }
+}
