@@ -56,6 +56,13 @@ test('图标只使用公开主机，支持站点声明的相对路径、CDN 和�
   for(const src of ['http://example.org/logo.png','data:text/html,example','https://localhost/logo.png','file:///test',''])assert.equal(declaredIcon(src,url),'')
   for(const e of suggestions)assert.equal(iconUrl(e),'https://'+new URL(e.url).hostname+'/favicon.ico')
 })
+test('自定义 HTTPS 端口只拼接本站图标路径，内网和不安全地址不外发',()=>{
+  assert.equal(iconUrl({url:'https://cloud.example.org:8443/dashboard/?test=1'}),'https://cloud.example.org:8443/favicon.ico')
+  for(const url of ['http://cloud.example.org:8080/','https://server.local/','https://127.0.0.1:8443/','https://[::1]/',
+    'https://srv.localdomain/','https://dev.corp/','https://user:secret@example.org/']){
+    assert.equal(iconUrl({url}),'')
+  }
+})
 test('含图标的本站 JSON 可以无损恢复，HTML 导出包含备注和图标地址',()=>{
   const d=combine(newWorkspace(),parseFile(JSON.stringify(example())))
   const file=parseFile(exportText(d,false,true))
@@ -64,6 +71,17 @@ test('含图标的本站 JSON 可以无损恢复，HTML 导出包含备注和图
   assert.ok(exportText(d,true,true).includes('ICON_URI="https://example.org/favicon.ico"'))
   assert.match(exportText(d,true,false),/<DD>备注/)
   assert.ok(!exportText(d,false,false).includes('favicon.ico'))
+})
+test('自选图标只接受 PNG 数据，JSON 备份可还原，不能被替换成远程请求',()=>{
+  const d=combine(newWorkspace(),parseFile(JSON.stringify(example())))
+  const link=groups(d)[0].links[0]
+  link.customIcon='https://example.org/pixel.png'
+  assert.throws(()=>validate(d))
+  link.customIcon='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  assert.deepEqual(parseFile(exportText(d,false,true)).data,d)
+  assert.ok(exportText(d,true,true).includes('ICON="'+link.customIcon+'"'))
+  assert.ok(!exportText(d,true,false).includes(link.customIcon))
+  assert.ok(!exportText(d,false,false).includes(link.customIcon))
 })
 test('无效内容给出跳过统计，未知结构和危险地址不进入工作区',()=>{
   const raw=example()

@@ -39,6 +39,10 @@ body[data-moving=group] main.wrap .column{display:flex}
 .transfer input[type=checkbox],.transfer input[type=radio]{margin:0;flex-shrink:0;min-height:0;box-shadow:none;width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
 .choice{position:relative;margin-inline:-8px;padding:8px;border-radius:4px;font-weight:600}
 .choice:hover{background:var(--head)}
+.link-address,.icon-picker{display:flex;align-items:center;gap:10px}
+.icon-picker{margin-left:auto;color:var(--accent);font-size:12px;font-weight:400}
+.icon-picker button:hover{text-decoration:underline}
+.icon-picker input[hidden]{display:none}
 .choice>button{display:flex;align-items:center;gap:8px;padding:4px 8px;min-height:34px;border:1px solid var(--control);border-radius:4px;font-size:16px;font-weight:400;color:var(--dim);background:var(--paper);white-space:nowrap}
 .choice-list{position:absolute;top:calc(100% - 6px);right:8px;background:var(--paper);border:1px solid var(--rule);padding:4px;box-shadow:var(--float);border-radius:4px;z-index:3}
 .choice-list button,.engine-choices button {display:flex;align-items:center;gap:6px;padding:6px 10px;line-height:20px;width:100%;text-align:left;font-weight:400;white-space:nowrap}

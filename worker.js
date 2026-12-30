@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { normalize, publicHost, declaredIcon, validate } from './model.js'
+import {redirectTarget,lookupIcon} from './favicons.js'
 
 const enc = new TextEncoder()
 const lifetime = 30*24*3600
@@ -61,23 +62,32 @@ async function titles(input) {
 
 // Only read the public homepage. No bookmark paths, queries or session headers.
 async function discoverIcons(host) {
-  if(typeof host!=='string'||host.length>253||!publicHost(host))return error('不支持此域名')
   try{
-    const base='https://'+host+'/'
-    const res=await fetch(base,{redirect:'manual',signal:AbortSignal.timeout(4000),
-      headers:{accept:'text/html','user-agent':'StarTab/1.0 (favicon lookup)'}})
+    let base='https://'+host+'/'
+    const options={redirect:'manual',signal:AbortSignal.timeout(3000),
+      headers:{accept:'text/html','user-agent':'StarTab/1.0 (favicon lookup)'}}
+    let res=await fetch(base,options)
+    for(let i=0;i<2&&res.status>=300&&res.status<400;i++){
+      await res.body?.cancel()
+      const next=redirectTarget(res.headers.get('location'),base)
+      if(!next||next===base)return json({icons:[]})
+      base=next
+      res=await fetch(base,options)
+    }
     if(!res.ok||!res.headers.get('content-type')?.includes('text/html')){
       await res.body?.cancel()
       return json({icons:[]})
     }
     const html=await bounded(res.body,131072,true)
     const standard=new Set(),touch=new Set()
-    await new HTMLRewriter().on('link[rel][href]',{element(el){
+    await new HTMLRewriter().on('base[href]',{element(el){
+      base=redirectTarget(el.getAttribute('href'),base)||base
+    }}).on('link[rel][href]',{element(el){
       const rel=el.getAttribute('rel').toLowerCase().trim().split(/\s+/)
       const url=declaredIcon(el.getAttribute('href'),base)
-      if(!url||url===base+'favicon.ico')return
+      if(!url||url==='https://'+host+'/favicon.ico')return
       if(rel.includes('icon'))standard.add(url)
-      else if(rel.includes('apple-touch-icon'))touch.add(url)
+      else if(rel.includes('apple-touch-icon')||rel.includes('apple-touch-icon-precomposed'))touch.add(url)
     }}).transform(new Response(html,{headers:{'content-type':'text/html;charset=utf-8'}})).text()
     return json({icons:[...new Set([...standard,...touch])].slice(0,4)})
   }catch{return json({icons:[]})}
@@ -93,6 +103,7 @@ async function derive(password,salt,secret) {
 export class Account extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env)
+    this.iconCache=new Map()
     this.sql=ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)')
@@ -224,7 +235,23 @@ export class Account extends DurableObject {
       return json({revision:revision+1})
     }
     if (action==='POST /api/title') return titles(body.url)
-    if (action==='POST /api/icons') return discoverIcons(body.host)
+    if (action==='POST /api/icons'){
+      const {host,provider,backup}=body
+      if(!publicHost(host))return error('不支持此域名')
+      if(provider===undefined){
+        const cached=this.iconCache.get(host)
+        if(backup===true&&cached?.until>Date.now())return json({icons:cached.icons})
+        return discoverIcons(host)
+      }
+      if(!['google','duckduckgo'].includes(provider))return error('不支持此图标服务')
+      const icons=await lookupIcon(host,provider)
+      // Short-lived in-memory cache only. Never retain failed lookups or write to SQLite.
+      if(icons[0]?.length<=32768){
+        if(this.iconCache.size>=256)this.iconCache.delete(this.iconCache.keys().next().value)
+        this.iconCache.set(host,{icons,until:Date.now()+3600000})
+      }
+      return json({icons})
+    }
     return error('未找到请求的资源',404)
   }
 }

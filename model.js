@@ -4,7 +4,7 @@ export const columns = () => Array.from({length: 5}, () => [])
 const displayOptions = {
   theme: 'system', width: '1200', newWindow: true, singleLine: false,
   notes: 'always', doubleClick: 'none', placement: 'bottom',
-  newSearch: true, focus: true, remember: false, icons: false
+  newSearch: true, focus: true, remember: false, icons: true
 }
 export const preferences = data => ({...displayOptions,...data.prefs})
 
@@ -24,8 +24,9 @@ export function normalize(input) {
 }
 
 export function publicHost(host) {
-  return host.includes('.') && !/(^|\.)(local|localhost|lan|home|internal|test|invalid|onion|arpa|\d+)$/i.test(host)
-    && /^[a-z0-9.-]+\.[a-z]{2,63}$/i.test(host)
+  return typeof host==='string' && host.length<=253
+    && !/\.(local|localhost|localdomain|lan|home|internal|intranet|corp|private|test|invalid|example|onion|arpa|alt)$/i.test(host)
+    && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i.test(host)
 }
 
 export const startBoard = data => data.prefs.remember ? data.last : data.home
@@ -70,6 +71,7 @@ export function validate(data) {
   const str = (s,max)=>typeof s==='string' && s.length<=max
   function item(x) {
     check(str(x?.id,80) && /^[\w-]+$/.test(x.id) && !ids.has(x.id) && str(x.name,200) && x.name.trim())
+    if(x.customIcon!==undefined)check(str(x.customIcon,8192)&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(x.customIcon))
     ids.add(x.id)
   }
   function link(x) {
@@ -108,8 +110,9 @@ export function validate(data) {
 const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export function iconUrl(item) {
   const url=new URL(item.url)
-  if(!['http:','https:'].includes(url.protocol)||url.port||!publicHost(url.hostname))return ''
-  return 'https://'+url.hostname+'/favicon.ico'
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!publicHost(url.hostname))return ''
+  if(url.port&&url.protocol!=='https:')return ''
+  return 'https://'+url.host+'/favicon.ico'
 }
 
 export function declaredIcon(href,base) {
@@ -127,8 +130,8 @@ export function bookmarkHtml(data,withIcons=false) {
   const open = name => lines.push('<DT><H3>'+escape(name)+'</H3>', '<DL><p>')
   const close = () => lines.push('</DL><p>')
   const link = l => {
-    const url=withIcons&&iconUrl(l)
-    const extra=url?' ICON_URI="'+escape(url)+'"':''
+    const url=withIcons&&(l.customIcon||iconUrl(l))
+    const extra=url?' '+(l.customIcon?'ICON':'ICON_URI')+'="'+escape(url)+'"':''
     const stamp=l.created?' ADD_DATE="'+Math.floor(l.created/1000)+'"':''
     lines.push('<DT><A HREF="'+escape(l.url)+'"'+stamp+extra+'>'+escape(l.name)+'</A>')
     if (l.note) lines.push('<DD>'+escape(l.note))
@@ -145,7 +148,9 @@ export function bookmarkHtml(data,withIcons=false) {
 export function exportText(data,html,icons){
   if(html)return bookmarkHtml(data,icons)
   const copy=structuredClone(data)
-  if(icons)for(const link of [...groups(copy).flatMap(g=>g.links),...copy.inbox]){
+  for(const link of [...groups(copy).flatMap(g=>g.links),...copy.inbox]){
+    if(!icons){delete link.customIcon;continue}
+    if(link.customIcon)continue
     const url=iconUrl(link)
     if(url)link.icon=url
   }

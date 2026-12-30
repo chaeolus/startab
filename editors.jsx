@@ -18,10 +18,37 @@ function Toggle({label,checked,set}) {
 function Problem({text}) {return text?<p role="alert" className="problem">{text}</p>:null}
 function fail(e){return e.name==='TimeoutError'?'连接超时，请稍后再试':e.message||'操作失败'}
 
+// Decode locally and save only the small thumbnail, with no original metadata.
+async function thumbnail(file){
+  if(file.size>5*1024*1024)throw Error('请选择 5 MB 以内的图标')
+  if(!/\.(ico|png|jpe?g|webp)$/i.test(file.name))throw Error('请选择 ICO、PNG、JPEG 或 WebP 文件')
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片')})
+  try{
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=32
+    const ctx=canvas.getContext('2d')
+    ctx.imageSmoothingQuality='high'
+    const scale=32/Math.max(bitmap.width,bitmap.height)
+    const w=bitmap.width*scale,h=bitmap.height*scale
+    ctx.drawImage(bitmap,(32-w)/2,(32-h)/2,w,h)
+    return canvas.toDataURL('image/png')
+  }finally{bitmap.close()}
+}
+
 export function LinkFields({item,group,quick,initialUrl=''}) {
   const {notify,close,open}=useUI()
   const [url,setUrl]=useState(item?.url||initialUrl),[name,setName]=useState(item?.name||''),[note,setNote]=useState(item?.note||'')
   const [problem,setProblem]=useState(''),[busy,setBusy]=useState(false),[options,choose]=useState([])
+  const [customIcon,setIcon]=useState(item?.customIcon)
+  const [reading,setReading]=useState(false)
+  const picker=useRef()
+  async function selectIcon(e){
+    const file=e.target.files?.[0]
+    e.target.value=''
+    if(!file)return
+    setReading(true);setProblem('')
+    try{setIcon(await thumbnail(file))}catch(e){setProblem(fail(e))}finally{setReading(false)}
+  }
   const input=useRef(), manual=useRef(!!item?.name), last=useRef('')
   async function lookup(automatic=false) {
     if(!automatic&&options.length){choose([]);return}
@@ -38,7 +65,7 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
   }
   async function submit(e) {
     e.preventDefault()
-    if(busy&&(quick||!name.trim()))return
+    if(reading||busy&&(quick||!name.trim()))return
     try {
       const u=normalize(url)
       let title=name.trim()
@@ -48,7 +75,11 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
       }
       const link={id:item?.id||uid(),url:u,name:title||new URL(u).hostname,note:note.trim(),created:item?.created||Date.now()}
       edit(d=>{
-        if(item)Object.assign(findLink(d,item.id).find(l=>l.id===item.id),link)
+        if(item){
+          const updated=Object.assign(findLink(d,item.id).find(l=>l.id===item.id),link)
+          if(customIcon)updated.customIcon=customIcon
+          else delete updated.customIcon
+        }
         else linkList(d,group)[group==='inbox'||d.prefs.placement==='top'?'unshift':'push'](link)
       })
       if(quick) {
@@ -65,7 +96,16 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
     {quick?<div className="inline">{address}
       <IconButton label="添加链接到收集箱" onClick={()=>open('link',{group:'inbox',initialUrl:url})}><MoreHorizontal/></IconButton>
       <button title="快速收集" aria-label="快速收集" type="submit" disabled={busy} className="icon">{busy?<LoaderCircle className="spinner"/>:<CornerDownLeft/>}</button>
-    </div>:<Field label="地址">{address}</Field>}
+    </div>:<div className="field">
+      <span className="link-address">地址
+        {item&&<span className="icon-picker">
+          {customIcon&&<><img src={customIcon} alt="自选图标" width="16" height="16"/>
+            <button type="button" disabled={reading} onClick={()=>setIcon(undefined)}>恢复自动</button></>}
+          <button type="button" disabled={reading} onClick={()=>picker.current.click()}>{customIcon?'更换图标':'选择本地图标'}</button>
+          <input hidden ref={picker} type="file" accept=".ico,.png,.jpg,.jpeg,.webp" aria-label="图标文件" onChange={selectIcon}/>
+        </span>}
+      </span>{address}
+    </div>}
     {!quick&&<>
       <Field label="标题"><div className="inline">
         <input placeholder={busy?'正在尝试获取标题...':'请输入链接标题'} maxLength={200} value={name} onChange={e=>{manual.current=!!e.target.value;setName(e.target.value)}}/>
@@ -75,7 +115,7 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
       <Field label="备注"><textarea value={note} rows={2} maxLength={100} disabled={busy} onChange={e=>setNote(e.target.value)} placeholder="输入备注"/><small>100字以内</small></Field>
     </>}
     <Problem text={problem}/>
-    {!quick&&<Actions label={busy&&!name.trim()?'获取标题中…':'提交'} disabled={busy&&!name.trim()}/>}
+    {!quick&&<Actions label={reading?'处理图标中…':busy&&!name.trim()?'获取标题中…':'提交'} disabled={reading||busy&&!name.trim()}/>}
   </form>
 }
 
@@ -169,7 +209,7 @@ function Preferences() {
       {select('notes','链接备注',{always:'始终显示',hover:'鼠标悬停时显示',never:'不显示'})}
       {select('doubleClick','双击模块标题快捷操作',{none:'无',settings:'模块设置',add:'添加链接'})}
       {select('placement','添加链接位于列表的',{top:'顶部',bottom:'底部'})}
-      {toggle('icons','网站图标加载失败时尝试 Google')}
+      {toggle('icons','图标加载失败时尝试 Google 和 DuckDuckGo')}
       <h3>搜索</h3>
       {toggle('newSearch','在新窗口中打开搜索结果')}
       {toggle('focus','页面加载后自动聚焦搜索框')}

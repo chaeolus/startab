@@ -66,6 +66,10 @@ try{
   await request('icons','',{host:'example.org'},401)
   await request('icons',first,{host:'localhost'},400)
   await request('icons',first,{host:'example.org/private'},400)
+  await request('icons','',{host:'example.org',provider:'google'},401)
+  for(const host of ['localhost','router.lan','192.168.0.1','[::1]','internal.corp','example.org:8443','example.org?a=b','a@b.org','https://example.org/path'])
+    await request('icons',first,{host,provider:'duckduckgo'},400)
+  await request('icons',first,{host:'example.org',provider:'unknown'},400)
   const updated=(await request('password',first,{password,next})).cookie
   assert.equal((await request('state',second)).signedIn,false)
   assert.deepEqual((await request('state',updated)).data,data)

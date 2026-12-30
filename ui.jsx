@@ -1,8 +1,9 @@
-import { createContext, useContext, useState, useRef, useLayoutEffect } from 'react'
+import { createContext, useContext, useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { X, Check, ChevronRight, Globe } from 'lucide-react'
 import { GripIcon } from './icons.jsx'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { api, switchBoard, snapshot } from './store.js'
+import { resolveIcon } from './favicons.js'
 
 export const UI=createContext(null)
 export const useUI=()=>useContext(UI)
@@ -10,37 +11,72 @@ export function IconButton({label,children,className='',...rest}) {
   return <button type="button" aria-label={label} title={label} className={'icon '+className} {...rest}>{children}</button>
 }
 
-// Share one homepage lookup across duplicate links and engine menus.
+// Share the entire load, including pending retries, across all lists.
 const lookups=new Map()
-function discover(host){
-  const cached=lookups.get(host)
-  if(cached&&cached.until>Date.now())return cached.result
-  const result=api('icons',{host}).then(r=>r.icons).catch(()=>[])
-  if(lookups.size>=512)lookups.delete(lookups.keys().next().value)
-  lookups.set(host,{result,until:Date.now()+300000})
-  return result
+function probe(url){
+  return new Promise(resolve=>{
+    const image=new Image()
+    const finish=ok=>{
+      clearTimeout(timer)
+      image.onload=image.onerror=null
+      if(!ok)image.removeAttribute('src')
+      resolve(ok)
+    }
+    const timer=setTimeout(()=>finish(false),2500)
+    image.referrerPolicy='no-referrer'
+    image.onload=()=>finish(image.naturalWidth>1&&image.naturalHeight>1)
+    image.onerror=()=>finish(false)
+    image.src=url
+  })
 }
 
-function Favicon({src,google}){
-  const [choices,set]=useState([src])
-  const current=choices[0]
-  async function next(){
-    if(current!==src){set(choices.slice(1));return}
-    set([])
-    const host=new URL(src).hostname
-    const alternatives=await discover(host)
-    const backup=google?['https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host)]:[]
-    set([...new Set([...alternatives,...backup])].filter(url=>url!==src))
-  }
-  return current?<img key={current} className="siteicon" src={current} onError={next}
-    referrerPolicy="no-referrer" loading="lazy" decoding="async" alt=""/>
-    :<Globe className="siteicon" size={16} aria-hidden="true"/>
+function sharedIcon(src,backup){
+  const key=src+':'+backup
+  const cached=lookups.get(key)
+  if(cached&&cached.until>Date.now())return cached.promise
+  const entry={until:Infinity}
+  entry.promise=resolveIcon(src,backup,probe,async(host,provider)=>{
+    const view=snapshot()
+    if(!view.signedIn||provider&&view.data.prefs.icons===false)return []
+    const result=await api('icons',{host,provider,backup})
+    return result.icons||[]
+  }).catch(()=>'').then(url=>{
+    entry.until=Date.now()+(url?3600000:15000)
+    return url
+  })
+  if(lookups.size>=512)lookups.delete(lookups.keys().next().value)
+  lookups.set(key,entry)
+  return entry.promise
+}
+
+function Favicon({src,backup}){
+  const [current,set]=useState('')
+  const placeholder=useRef()
+  useEffect(()=>{
+    if(!src)return
+    let active=true,observer
+    function start(){
+      observer?.disconnect()
+      sharedIcon(src,backup).then(url=>{if(active)set(url)})
+    }
+    if('IntersectionObserver' in window){
+      observer=new IntersectionObserver(entries=>{
+        if(entries.some(entry=>entry.isIntersecting))start()
+      },{rootMargin:'256px'})
+      observer.observe(placeholder.current)
+    }else start()
+    return ()=>{active=false;observer?.disconnect()}
+  },[src,backup])
+  return current?<img className="siteicon" src={current} referrerPolicy="no-referrer" alt=""
+    onError={()=>{lookups.delete(src+':'+backup);set('')}}/>
+    :<Globe ref={placeholder} className="siteicon" size={16} aria-hidden="true"/>
 }
 
 export function SiteIcon({item}) {
   const {data}=useUI()
+  if(item.customIcon)return <img className="siteicon" src={item.customIcon} alt=""/>
   const src=iconUrl(item)
-  return <Favicon key={src+':'+data.prefs.icons} src={src} google={data.prefs.icons}/>
+  return <Favicon key={src+':'+data.prefs.icons} src={src} backup={data.prefs.icons}/>
 }
 
 export function Popup({popup,dismiss}) {

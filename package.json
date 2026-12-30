@@ -19,7 +19,7 @@
     "build": "node build.js",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "test": "node --test model.test.js transfer.test.js",
+    "test": "node --test model.test.js transfer.test.js favicons.test.js",
     "test:integration": "npm run build && node integration.test.js"
   },
   "dependencies": {
