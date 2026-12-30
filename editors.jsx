@@ -168,7 +168,7 @@ function Preferences() {
       {select('notes','链接备注',{always:'始终显示',hover:'鼠标悬停时显示',never:'不显示'})}
       {select('doubleClick','双击模块标题快捷操作',{none:'无',settings:'模块设置',add:'添加链接'})}
       {select('placement','添加链接位于列表的',{top:'顶部',bottom:'底部'})}
-      {toggle('icons','通过 Google 获取公开域名的网站图标')}
+      {toggle('icons','网站图标加载失败时尝试 Google')}
       <h3>搜索</h3>
       {toggle('newSearch','在新窗口中打开搜索结果')}
       {toggle('focus','页面加载后自动聚焦搜索框')}

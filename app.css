@@ -108,17 +108,18 @@ article {background:var(--paper);box-shadow:0 0 3px -1px #0004,0 2px 3px -1px #0
 .row:last-child {border-radius:0 0 5px 5px}
 .link-text {min-width:0;flex:1}
 .link-text small {display:block;line-height:1.5;margin:0 0 3px;white-space:pre-wrap}
-.siteicon,.monogram {display:inline-block;width:16px;height:16px;border-radius:3px;flex:none;object-fit:contain;vertical-align:middle}
-.monogram {font:bold 11px/16px system-ui;color:white;text-align:center}
-.row .siteicon,.row .monogram {margin-top:2px}
+.siteicon {display:inline-block;width:16px;height:16px;border-radius:3px;flex:none;object-fit:contain;vertical-align:middle}
+img.siteicon {filter:drop-shadow(0 0 0.7px light-dark(transparent,#fffb))}
+svg.siteicon {color:var(--faint)}
+.row .siteicon {margin-top:2px}
 .handle {cursor:grab;touch-action:none;user-select:none}
 .handle:active {cursor:grabbing}
-.card-head .icon,.row .icon{opacity:0;height:24px;width:24px;border-radius:2px;font-size:13px}
+.card-head .icon,.row .icon{opacity:0;height:24px;width:24px;border-radius:2px;font-size:13px;color:var(--ink);transition:opacity .1s}
 .row .icon {position:absolute;z-index:1}
 .row .handle {left:4px;top:4px;color:var(--dim)}
 .row .more {right:4px}
 article:hover .card-head .icon,.row:hover .more,.row:focus-within .icon,.card-head:focus-within .icon,.icon.more[data-open],.row .handle:hover{opacity:.8}
-.row .handle:hover~a :is(.siteicon,.monogram),.row .handle:focus-visible~a :is(.siteicon,.monogram){visibility:hidden}
+.row .handle:hover~a .siteicon,.row .handle:focus-visible~a .siteicon{visibility:hidden}
 .row .icon:hover,.card-head .icon:hover {color:var(--accent)}
 .new-module,.empty {font-size:13px;gap:4px;min-height:34px;color:var(--faint);border-radius:5px;width:100%}
 .new-module {border:1px dashed #8289924d;opacity:0;width:40px;height:40px;border-radius:50%;align-self:center;font-size:16px}
@@ -270,7 +271,6 @@ textarea {resize:vertical;height:66px}
   .form input:not([type=checkbox]),textarea,.quick input {font-size:16px}
   .manager-row {gap:3px}
   .manager-row .icon {height:36px;width:25px}
-  .manager-row .siteicon,.manager-row .monogram {display:none}
   .toast {max-width:94%;text-align:center}
 }
 @media(max-width:380px){

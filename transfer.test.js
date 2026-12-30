@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialState, validate, removeItem, groups, exportText } from './model.js'
+import { initialState, validate, removeItem, groups, exportText, iconUrl, declaredIcon } from './model.js'
 import { addEngines, newWorkspace, suggestions } from './catalog.js'
 import { parseFile, stats, combine } from './imports.js'
 
@@ -46,14 +46,24 @@ test('追加、重复导入、覆盖互不污染，外部导入不改偏好和�
   assert.equal(restored.engines.length,8)
   assert.deepEqual(stats(base),[2,3,3,1])
 })
+test('图标只使用公开主机，支持站点声明的相对路径、CDN 和搜索模板',()=>{
+  const url='https://example.org/private?search=%s#bookmark'
+  assert.equal(iconUrl({url}),'https://example.org/favicon.ico')
+  assert.equal(iconUrl({url:'http://localhost:8080/'}),'')
+  assert.equal(iconUrl({url:'http://192.168.0.1/'}),'')
+  assert.equal(declaredIcon('/assets/site.svg?v=2','https://example.org/'),'https://example.org/assets/site.svg?v=2')
+  assert.equal(declaredIcon('//cdn.example.org/logo.png',url),'https://cdn.example.org/logo.png')
+  for(const src of ['http://example.org/logo.png','data:text/html,example','https://localhost/logo.png','file:///test',''])assert.equal(declaredIcon(src,url),'')
+  for(const e of suggestions)assert.equal(iconUrl(e),'https://'+new URL(e.url).hostname+'/favicon.ico')
+})
 test('含图标的本站 JSON 可以无损恢复，HTML 导出包含备注和图标地址',()=>{
   const d=combine(newWorkspace(),parseFile(JSON.stringify(example())))
   const file=parseFile(exportText(d,false,true))
   assert.deepEqual(combine(initialState(),file,true),d)
   assert.equal(combine(d,file).engines.length,8)
-  assert.match(exportText(d,true,true),/ICON_URI=/)
+  assert.ok(exportText(d,true,true).includes('ICON_URI="https://example.org/favicon.ico"'))
   assert.match(exportText(d,true,false),/<DD>备注/)
-  assert.ok(!exportText(d,false,false).includes('favicons'))
+  assert.ok(!exportText(d,false,false).includes('favicon.ico'))
 })
 test('无效内容给出跳过统计，未知结构和危险地址不进入工作区',()=>{
   const raw=example()

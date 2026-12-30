@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useRef, useLayoutEffect } from 'react'
-import { GripVertical, X, Check, ChevronRight } from 'lucide-react'
+import { GripVertical, X, Check, ChevronRight, Globe } from 'lucide-react'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
-import { switchBoard, snapshot } from './store.js'
+import { api, switchBoard, snapshot } from './store.js'
 
 export const UI=createContext(null)
 export const useUI=()=>useContext(UI)
@@ -9,16 +9,37 @@ export function IconButton({label,children,className='',...rest}) {
   return <button type="button" aria-label={label} title={label} className={'icon '+className} {...rest}>{children}</button>
 }
 
+// Share one homepage lookup across duplicate links and engine menus.
+const lookups=new Map()
+function discover(host){
+  const cached=lookups.get(host)
+  if(cached&&cached.until>Date.now())return cached.result
+  const result=api('icons',{host}).then(r=>r.icons).catch(()=>[])
+  if(lookups.size>=512)lookups.delete(lookups.keys().next().value)
+  lookups.set(host,{result,until:Date.now()+300000})
+  return result
+}
+
+function Favicon({src,google}){
+  const [choices,set]=useState([src])
+  const current=choices[0]
+  async function next(){
+    if(current!==src){set(choices.slice(1));return}
+    set([])
+    const host=new URL(src).hostname
+    const alternatives=await discover(host)
+    const backup=google?['https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host)]:[]
+    set([...new Set([...alternatives,...backup])].filter(url=>url!==src))
+  }
+  return current?<img key={current} className="siteicon" src={current} onError={next}
+    referrerPolicy="no-referrer" loading="lazy" decoding="async" alt=""/>
+    :<Globe className="siteicon" size={16} aria-hidden="true"/>
+}
+
 export function SiteIcon({item}) {
   const {data}=useUI()
-  const host=new URL(item.url).hostname
-  const [failed,setFailed]=useState('')
-  // Only the hostname goes to the favicon service. Private hosts use a monogram.
-  const hue=Array.from(host).reduce((n,c)=>(n*7+c.charCodeAt(0))%360,0)
-  return data.prefs.icons && iconUrl(item) && failed!==host
-    ? <img className="siteicon" src={iconUrl(item)}
-        onError={()=>setFailed(host)} referrerPolicy="no-referrer" loading="lazy" alt=""/>
-    : <span className="monogram" style={{background:'hsl('+hue+' 52% 50%)'}} aria-hidden>{Array.from(item.name)[0]}</span>
+  const src=iconUrl(item)
+  return <Favicon key={src+':'+data.prefs.icons} src={src} google={data.prefs.icons}/>
 }
 
 export function Popup({popup,dismiss}) {

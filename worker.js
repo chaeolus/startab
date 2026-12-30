@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { normalize, publicHost, validate } from './model.js'
+import { normalize, publicHost, declaredIcon, validate } from './model.js'
 
 const enc = new TextEncoder()
 const lifetime = 30*24*3600
@@ -57,6 +57,30 @@ async function titles(input) {
     if (choices.length) return json({titles:choices})
   } catch {}
   return error('未能获取标题，请手动填写',422)
+}
+
+// Only read the public homepage. No bookmark paths, queries or session headers.
+async function discoverIcons(host) {
+  if(typeof host!=='string'||host.length>253||!publicHost(host))return error('不支持此域名')
+  try{
+    const base='https://'+host+'/'
+    const res=await fetch(base,{redirect:'manual',signal:AbortSignal.timeout(4000),
+      headers:{accept:'text/html','user-agent':'StarTab/1.0 (favicon lookup)'}})
+    if(!res.ok||!res.headers.get('content-type')?.includes('text/html')){
+      await res.body?.cancel()
+      return json({icons:[]})
+    }
+    const html=await bounded(res.body,131072,true)
+    const standard=new Set(),touch=new Set()
+    await new HTMLRewriter().on('link[rel][href]',{element(el){
+      const rel=el.getAttribute('rel').toLowerCase().trim().split(/\s+/)
+      const url=declaredIcon(el.getAttribute('href'),base)
+      if(!url||url===base+'favicon.ico')return
+      if(rel.includes('icon'))standard.add(url)
+      else if(rel.includes('apple-touch-icon'))touch.add(url)
+    }}).transform(new Response(html,{headers:{'content-type':'text/html;charset=utf-8'}})).text()
+    return json({icons:[...new Set([...standard,...touch])].slice(0,4)})
+  }catch{return json({icons:[]})}
 }
 
 async function derive(password,salt,secret) {
@@ -200,6 +224,7 @@ export class Account extends DurableObject {
       return json({revision:revision+1})
     }
     if (action==='POST /api/title') return titles(body.url)
+    if (action==='POST /api/icons') return discoverIcons(body.host)
     return error('未找到请求的资源',404)
   }
 }

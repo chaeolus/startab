@@ -1,6 +1,6 @@
 export const uid = () => crypto.randomUUID()
 export const columns = () => Array.from({length: 5}, () => [])
-// Presentation fallbacks only. A new account stores no preferences or providers.
+// Presentation fallbacks only. The icons option controls the optional external fallback.
 const displayOptions = {
   theme: 'system', width: '1200', newWindow: true, singleLine: false,
   notes: 'always', doubleClick: 'none', placement: 'bottom',
@@ -107,8 +107,19 @@ export function validate(data) {
 
 const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export function iconUrl(item) {
-  const host=new URL(item.url).hostname
-  return publicHost(host)?'https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host):''
+  const url=new URL(item.url)
+  if(!['http:','https:'].includes(url.protocol)||url.port||!publicHost(url.hostname))return ''
+  return 'https://'+url.hostname+'/favicon.ico'
+}
+
+export function declaredIcon(href,base) {
+  if(!href?.trim()||href.length>2048)return ''
+  try {
+    const url=new URL(href,base)
+    if(url.protocol!=='https:'||url.port||url.username||url.password||!publicHost(url.hostname))return ''
+    url.hash=''
+    return url.href
+  } catch {return ''}
 }
 export function bookmarkHtml(data,withIcons=false) {
   const lines = ['<!DOCTYPE NETSCAPE-Bookmark-file-1>', '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',

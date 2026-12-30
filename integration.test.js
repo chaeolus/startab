@@ -63,6 +63,9 @@ try{
   await request('exports?id=missing',first,null,404)
   assert.equal((await request('state')).data,undefined)
   await request('title',first,{url:'http://localhost/'},422)
+  await request('icons','',{host:'example.org'},401)
+  await request('icons',first,{host:'localhost'},400)
+  await request('icons',first,{host:'example.org/private'},400)
   const updated=(await request('password',first,{password,next})).cookie
   assert.equal((await request('state',second)).signedIn,false)
   assert.deepEqual((await request('state',updated)).data,data)
