@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { LayoutPanelTop, Plus, Upload } from 'lucide-react'
+import { Plus, Upload } from 'lucide-react'
+import { AddModuleIcon } from './icons.jsx'
 import { useUI } from './ui.jsx'
 
 const tips=[
@@ -20,7 +21,7 @@ export function EmptyBoard({first}){
     <p>{first?'还没有面板':'这里空空如也，请先添加模块'}</p>
     <div className="empty-options">
       <button className="btn" onClick={()=>first?open('boards'):open('group',{col:0})}>
-        {first?<Plus/>:<LayoutPanelTop/>}{first?'添加面板':'创建新模块...'}</button>
+        {first?<Plus/>:<AddModuleIcon/>}{first?'添加面板':'创建新模块...'}</button>
       {first&&<>
         <span>或</span>
         <button className="btn" onClick={()=>open('import')}><Upload/>导入书签</button>

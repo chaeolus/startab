@@ -1,5 +1,6 @@
 import { useState, useRef, useLayoutEffect } from 'react'
-import { Plus, Check, SquarePen, Trash2, ArrowUp, ArrowDown, MoreHorizontal, ChevronDown, CornerDownLeft,
+import { EditIcon as SquarePen, DeleteIcon as Trash2, MoreIcon as MoreHorizontal, EnterIcon as CornerDownLeft } from './icons.jsx'
+import { Plus, Check, ArrowUp, ArrowDown, ChevronDown,
   LoaderCircle, Download, Globe, Undo2, Eye, EyeOff } from 'lucide-react'
 import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
 } from './model.js'
@@ -268,7 +269,7 @@ export function LoginPage({configured,offline}) {
   }
   return <main className="login-page">
     <section className="login-panel">
-      <h1 className="brand"><span>startab</span></h1>
+      <h1 className="brand"><span>StarTab</span></h1>
       {configured&&!offline?<form className="form" onSubmit={submit}>
         <Field label="用户名"><input name="username" required maxLength={64} autoFocus autoCapitalize="none"
           autoComplete="username" spellCheck="false" placeholder="输入用户名"/></Field>

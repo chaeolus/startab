@@ -42,7 +42,7 @@ async function titles(input) {
     const url = new URL(normalize(input))
     if (url.protocol!=='https:' || url.port || !publicHost(url.hostname)) throw Error()
     const res = await fetch(url.href,{redirect:'manual',signal:AbortSignal.timeout(5500),
-      headers:{accept:'text/html','user-agent':'startabTab/1.0 (bookmark title lookup)'}})
+      headers:{accept:'text/html','user-agent':'StarTab/1.0 (bookmark title lookup)'}})
     if (!res.ok || !res.headers.get('content-type')?.includes('text/html')) {
       await res.body?.cancel()
       throw Error()

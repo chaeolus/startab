@@ -17,6 +17,8 @@ coverage/
 *.db
 startab-*.json
 startab-*.html
+[Ss]tar[Tt]ab_json_*.json
+[Ss]tar[Tt]ab_html_*.html
 backups/
 screenshots/
 playwright-report/

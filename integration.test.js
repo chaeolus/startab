@@ -35,7 +35,7 @@ try{
   const origin='http://'+worker.address+':'+worker.port
   const home=await fetch(origin)
   assert.ok(home.ok)
-  assert.match(await home.text(),/<title>startab/)
+  assert.match(await home.text(),/<title>StarTab/)
   assert.equal((await request('state')).signedIn,false)
   await request('login','',{username,password},403,'https://example.org')
   await request('login','',{password},403)

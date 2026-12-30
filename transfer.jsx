@@ -6,7 +6,7 @@ import { parseFile, combine, stats } from './imports.js'
 import { Modal, Actions, IconButton, useUI } from './ui.jsx'
 
 const stamp=date=>new Date(date).toISOString().slice(0,19).replace(/[-:T]/g,'')
-const filename=r=>'startab_'+r.kind+'_'+stamp(r.created)+'.'+r.kind
+const filename=r=>'StarTab_'+r.kind+'_'+stamp(r.created)+'.'+r.kind
 export function download(r,data){
   const html=r.kind==='html'
   const file=new Blob([exportText(data,html,r.icons)],{type:html?'text/html;charset=utf-8':'application/json'})

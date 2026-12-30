@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useRef, useLayoutEffect } from 'react'
-import { GripVertical, X, Check, ChevronRight, Globe } from 'lucide-react'
+import { X, Check, ChevronRight, Globe } from 'lucide-react'
+import { GripIcon } from './icons.jsx'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { api, switchBoard, snapshot } from './store.js'
 
@@ -111,31 +112,101 @@ export function Actions({label='保存',disabled=false,alarm=false,only=false}) 
   </div>
 }
 
+// Keep the sortable preview outside React state. Only a confirmed drop edits data.
+function dragCopy(source,name) {
+  const copy=source.cloneNode(true)
+  copy.inert=true
+  copy.setAttribute('aria-hidden','true')
+  copy.classList.add(name)
+  for(const node of [copy,...copy.querySelectorAll('[data-drop],[data-item],[id]')]){
+    node.removeAttribute('id')
+    node.removeAttribute('data-item')
+    node.removeAttribute('data-drop')
+  }
+  return copy
+}
+
+function modulePreview(source) {
+  const slot=dragCopy(source,'drag-slot')
+  const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
+  let activeColumn,hidden=source
+  function highlight(column){
+    if(column===activeColumn)return
+    activeColumn?.removeAttribute('data-over')
+    activeColumn=column
+    if(column)column.dataset.over=''
+  }
+  function place(column,y) {
+    highlight(column)
+    if(!column)return null
+    const origin=source.isConnected?source:document.querySelector('article[data-item="'+source.dataset.item+'"]')
+    if(origin)hidden=origin
+    const siblings=[...column.querySelectorAll(':scope > article[data-item]')].filter(el=>el!==origin)
+    if(slot.parentElement===column){
+      const box=slot.getBoundingClientRect()
+      if(y>=box.top && y<=box.bottom)return slot.nextElementSibling?.dataset.item||null
+    }
+    const next=siblings.find(el=>{
+      const rect=el.getBoundingClientRect()
+      return y<rect.top+rect.height/2
+    })||column.querySelector('.new-module')
+    if(slot.parentElement!==column || slot.nextElementSibling!==next){
+      const affected=[...new Set([slot.parentElement,origin?.parentElement,column].filter(Boolean))]
+      const rows=motion?affected.flatMap(col=>[...col.querySelectorAll(':scope > article[data-item]')]).filter(el=>el!==origin):[]
+      const tops=rows.map(el=>el.getBoundingClientRect().top)
+      if(origin)origin.dataset.dragSource=''
+      column.insertBefore(slot,next)
+      rows.forEach((el,i)=>{
+        el.getAnimations().filter(a=>a.id==='reorder').forEach(a=>a.cancel())
+        const dy=tops[i]-el.getBoundingClientRect().top
+        if(dy)el.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{id:'reorder',duration:150,easing:'ease-out'})
+      })
+    }
+    return next?.dataset.item||null
+  }
+  function clear(){
+    slot.remove()
+    hidden.removeAttribute('data-drag-source')
+    highlight(null)
+  }
+  return {place,clear}
+}
+
 function drag(event,kind,item,change,notify) {
   if (event.button!==0 || !event.isPrimary) return
   event.preventDefault()
-  const x=event.clientX,y=event.clientY
+  const startX=event.clientX,startY=event.clientY
   const original=snapshot().active
-  const ghost=document.createElement('div')
-  ghost.className='ghost'
-  ghost.textContent=item.name
+  const source=event.currentTarget.closest('[data-item]')
+  if(!source)return
+  const rect=source.getBoundingClientRect()
+  let ghost,preview
   const parent=event.target.closest('dialog')||document.body
+  const inbox=event.target.closest('aside')
   let hoverTimer,hovered='',target=null,before=null,moving=false,scrollFrame,point
   function paint() {
     target?.removeAttribute('data-insert')
     const {clientX:x,clientY:y}=point
-    ghost.style.transform='translate('+ (x+12)+'px,'+(y+12)+'px)'
+    ghost.style.transform='translate3d('+(rect.left+x-startX)+'px,'+(rect.top+y-startY)+'px,0)'
     const node=document.elementFromPoint(x,y)
     const board=['link','group'].includes(kind) && node?.closest('[data-board]')?.dataset.board
     if(board!==hovered){
       clearTimeout(hoverTimer)
       hovered=board
-      if(board&&snapshot().active!==board) hoverTimer=setTimeout(()=>switchBoard(board,true),440)
+      if(board&&snapshot().active!==board)hoverTimer=setTimeout(()=>{
+        preview?.clear()
+        switchBoard(board,true)
+      },440)
+    }
+    if(preview){
+      target=node?.closest('.column')||null
+      before=preview.place(target,y)
+      return
     }
     target=node?.closest('[data-drop="'+kind+'"]')||null
     if(!target)return
-    const rect=target.getBoundingClientRect()
-    before=target.dataset.item && y<rect.top+rect.height/2 ? target.dataset.item : null
+    const dropRect=target.getBoundingClientRect()
+    before=target.dataset.item && y<dropRect.top+dropRect.height/2 ? target.dataset.item : null
     let marker=before?'before':'after'
     if(!target.dataset.item) marker='inside'
     if(target.dataset.item && !before) {
@@ -154,9 +225,16 @@ function drag(event,kind,item,change,notify) {
   }
   function move(e) {
     point=e
-    if(!moving && Math.hypot(e.clientX-x,e.clientY-y)<5)return
+    if(!moving && Math.hypot(e.clientX-startX,e.clientY-startY)<5)return
+    // Leave vertical sorting intact, but reveal covered columns when dragging out.
+    if(inbox && e.clientX<startX-32)inbox.dataset.dragOut=''
     if(!moving){
       moving=true
+      ghost=dragCopy(source,'ghost')
+      ghost.style.width=rect.width+'px'
+      ghost.style.height=rect.height+'px'
+      if(kind==='group')preview=modulePreview(source)
+      else source.dataset.dragging=''
       document.body.dataset.moving=kind
       parent.append(ghost)
       autoScroll()
@@ -171,7 +249,10 @@ function drag(event,kind,item,change,notify) {
     window.removeEventListener('keydown',esc,true)
     cancelAnimationFrame(scrollFrame)
     clearTimeout(hoverTimer)
-    ghost.remove()
+    ghost?.remove()
+    preview?.clear()
+    source.removeAttribute('data-dragging')
+    inbox?.removeAttribute('data-drag-out')
     delete document.body.dataset.moving
     if(!moving)return
     target?.removeAttribute('data-insert')
@@ -199,5 +280,5 @@ function drag(event,kind,item,change,notify) {
 export function Handle({kind,item,onClick}) {
   const {change,notify}=useUI()
   return <IconButton label={'拖动排序 · '+item.name} className="handle" onPointerDown={e=>drag(e,kind,item,change,notify)}
-    onClick={e=>{if(!e.detail)onClick?.()}}><GripVertical size={15}/></IconButton>
+    onClick={e=>{if(!e.detail)onClick?.()}}><GripIcon/></IconButton>
 }

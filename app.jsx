@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Search, CornerDownLeft, Archive, Menu, UserRoundCog, LayoutGrid, LockKeyhole,
-  CloudDownload, LogOut, CloudCheck, CloudOff, LoaderCircle, LayoutPanelTop, MoreHorizontal, BookmarkPlus,
-  SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast, Upload, Check
+  LogOut, CloudCheck, CloudOff, LoaderCircle, ArrowRightLeft, X, Plus, Upload, Check
 } from 'lucide-react'
+import { EnterIcon as CornerDownLeft, InboxIcon as Archive, MenuIcon as Menu, MoreIcon as MoreHorizontal,
+  FindIcon as Search, PreferencesIcon as UserRoundCog, PanelIcon as LayoutGrid, PasswordIcon as LockKeyhole,
+  BackupIcon as CloudDownload, RefreshIcon as RefreshCw, CollapseIcon as ChevronLast,
+  AddLinkIcon as BookmarkPlus, EditIcon as SquarePen, DeleteIcon as Trash2, CopyIcon as Copy, AddModuleIcon } from './icons.jsx'
 import { groups, findLink, locate, preferences } from './model.js'
 import { subscribe, snapshot, load, edit, switchBoard, logout, save, refresh } from './store.js'
 import { UI, useUI, Handle, IconButton, SiteIcon, Popup } from './ui.jsx'
@@ -109,8 +111,8 @@ function Header({sidebar,toggle}) {
   }
   return <header>
     <div className="top wrap">
-      <button className="brand" aria-label="startab 首页" onClick={()=>{switchBoard(data.home);window.scrollTo({top:0})}}>
-        <span>startab</span><sup>BETA</sup>
+      <button className="brand" aria-label="StarTab 首页" onClick={()=>{switchBoard(data.home);window.scrollTo({top:0})}}>
+        <span>StarTab</span>
       </button>
       <SearchBox/>
       <nav>
@@ -160,9 +162,9 @@ function LinkRow({item,group}) {
       {confirm?<><span>确认删除</span>
         <IconButton label="确认删除" onClick={remove}><Check/></IconButton>
         <IconButton label="取消删除" onClick={()=>ask(false)}><X/></IconButton></>:<>
-        <IconButton label="编辑链接" onClick={modify}><SquarePen/></IconButton>
-        <IconButton label="移动到" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft/></IconButton>
-        <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2/></IconButton></>}
+        <IconButton label="编辑链接" onClick={modify}><SquarePen size={12}/>编辑</IconButton>
+        <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2 size={12}/>删除</IconButton>
+        <IconButton label="移动到" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft size={12}/>移动</IconButton></>}
     </div>:<IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>}
   </div>
 }
@@ -203,8 +205,8 @@ function Sidebar({toggle}) {
   }
   return <aside>
     <div className="side-top"><h2><Archive size={14}/>收集箱 <small>共{data.inbox.length}条</small></h2>
-      <IconButton label="刷新收集箱" onClick={async()=>{await refresh();notify(snapshot().offline?'云端连接失败':'收集箱已刷新')}}><RefreshCw/></IconButton>
-      <IconButton label="收起收集箱" onClick={toggle}><ChevronLast/></IconButton>
+      <IconButton label="刷新收集箱" onClick={async()=>{await refresh();notify(snapshot().offline?'云端连接失败':'收集箱已刷新')}}><RefreshCw size={14}/></IconButton>
+      <IconButton label="收起收集箱" onClick={toggle}><ChevronLast size={14}/></IconButton>
     </div>
     <LinkFields group="inbox" quick/>
     <div className="inbox-list" data-drop="link" data-dest="inbox">
@@ -227,8 +229,8 @@ function Workspace() {
     return ()=>window.removeEventListener('keydown',escape)
   },[])
   const board=data.boards.find(b=>b.id===active)
-  useEffect(()=>{document.title=board?board.name+' - startab':'startab';return ()=>{document.title='startab'}},[board?.name])
-  return <div className={side?'workspace sidebar':'workspace'} style={{'--width':data.prefs.width==='full'?'100%':data.prefs.width+'px'}}>
+  useEffect(()=>{document.title=board?board.name+' - StarTab':'StarTab';return ()=>{document.title='StarTab'}},[board?.name])
+  return <div className="workspace" style={{'--width':data.prefs.width==='full'?'100%':data.prefs.width+'px'}}>
     <div className="surface">
       <Header sidebar={side} toggle={()=>toggle(!side)}/>
       {error&&<div className="notice"><span>{error}</span>
@@ -241,7 +243,7 @@ function Workspace() {
           <section className="column" key={index} data-drop="group" data-dest={index}>
             {col.map(group=><Card key={group.id} col={index} group={group}/>)}
             <button className="new-module" aria-label={'在第 '+(index+1)+' 列添加模块'}
-              title="添加模块" onClick={()=>open('group',{col:index})}><LayoutPanelTop size={18}/></button>
+              title="添加模块" onClick={()=>open('group',{col:index})}><AddModuleIcon/></button>
           </section>)}
       </main>}
     </div>

@@ -2,21 +2,25 @@
 @supports(color:light-dark(black,white)){
   :root {--bg:light-dark(#f7f9fb,#191a1b)}
 }
-header {background:color-mix(in srgb,var(--bg) 82%,transparent)}
 .tabs {gap:8px;padding-block:4px;margin-top:4px;margin-bottom:4px;min-height:49px}
 .tabs button:not(.icon){font-size:20px;line-height:32px;height:40px;padding:2px 6px;margin:0;border-radius:4px}
 .tabs button.active:not(.icon){font-size:24px;font-weight:400}
 .tabs .icon{margin:0;opacity:0}
 .tabs:is(:hover,:focus-within) .icon{opacity:.75}
-.card-head h2{padding-inline:12px;line-height:24px}
+.card-head h2{padding-inline:max(0px,calc(2.8em - 28px));line-height:24px}
 .quick {padding-block:8px;min-height:59px}
 .collected{align-items:center}
-.collected a{padding-bottom:8px}
-.collected .link-text small:last-child{margin:2px 0 0;color:var(--faint);font-size:12px}
-.inbox-tools {position:absolute;right:4px;bottom:4px;background:var(--paper);box-shadow:0 0 6px #0001;border-radius:3px;display:flex;opacity:0;align-items:center}
+.collected a{padding-bottom:5px;padding-right:8px}
+.collected .link-text small.truncate{margin:2px 0 0;color:var(--dim);font-size:12px;line-height:20px}
+.inbox-tools {position:absolute;left:30px;bottom:5px;display:flex;gap:8px;opacity:0;align-items:center}
 .inbox-tools.confirming,.collected:is(:hover,:focus-within) .inbox-tools{opacity:1}
-.inbox-tools .icon{position:static;opacity:1}
-.inbox-tools.confirming,.popup-confirm{font-size:13px;color:var(--danger);padding-left:6px}
+.collected:is(:hover,:focus-within,:has(.confirming)) small.truncate{visibility:hidden}
+.inbox-tools .icon{position:static;opacity:1;width:auto;height:20px;min-height:20px;font-size:12px;gap:3px;color:var(--dim)}
+.inbox-tools .icon:hover:not(:disabled){background:transparent;color:var(--accent)}
+.inbox-tools.confirming {font-size:12px;background:#dc2626;color:#fff;gap:3px;border-radius:2px;padding-left:5px}
+.inbox-tools.confirming .icon{color:white;padding:0 4px}
+.inbox-tools.confirming .icon:hover:not(:disabled){background:#991b1b;color:#fff}
+.popup-confirm{font-size:13px;color:var(--danger);padding-left:6px}
 .popup-confirm{display:flex;align-items:center;flex-wrap:wrap;max-width:132px}
 .popup-confirm .icon{width:25px;height:28px;padding:3px;color:inherit}
 .popup-confirm small{flex-basis:100%;padding-bottom:5px}
@@ -80,9 +84,8 @@ body[data-moving=group] main.wrap .column{display:flex}
   .edit-fields input:first-child:not(:only-child){max-width:none}
   .edit-fields input:last-child:not(:only-child){flex-basis:100%;border-left:none;border-top:1px solid var(--rule)}
   .controls .set-default,.tabs .icon,.inbox-tools{opacity:1}
-  .inbox-tools .icon{width:26px}
-  .collected small.truncate{padding-right:72px}
+  .collected small.truncate{visibility:hidden}
   .manager-row{gap:4px}
 }
-@media(pointer:coarse){.inbox-tools{opacity:1}.tabs .icon{opacity:.7}}
+@media(pointer:coarse){.inbox-tools{opacity:1}.collected small.truncate{visibility:hidden}.tabs .icon{opacity:.7}}
 @media(max-width:360px){.empty-options{flex-direction:column}}

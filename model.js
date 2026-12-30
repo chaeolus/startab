@@ -123,7 +123,7 @@ export function declaredIcon(href,base) {
 }
 export function bookmarkHtml(data,withIcons=false) {
   const lines = ['<!DOCTYPE NETSCAPE-Bookmark-file-1>', '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
-    '<TITLE>startab书签</TITLE>', '<H1>startab书签</H1>', '<DL><p>']
+    '<TITLE>StarTab书签</TITLE>', '<H1>StarTab书签</H1>', '<DL><p>']
   const open = name => lines.push('<DT><H3>'+escape(name)+'</H3>', '<DL><p>')
   const close = () => lines.push('</DL><p>')
   const link = l => {
