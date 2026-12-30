@@ -93,19 +93,25 @@ export class Account extends DurableObject {
       } catch {return error('请求无效或内容过大')}
     }
     const secret=this.env.ADMIN_PASSWORD
-    if (!secret || secret.trim().length<12 || secret.length>256) {
+    const username=this.env.ADMIN_USERNAME?.trim()
+    if (!username || username.length>64 || /[\r\n]/.test(username) ||
+        !secret || secret.trim().length<12 || secret.length>256) {
       if(action==='GET /api/state') return json({signedIn:false,configured:false})
-      return error('请在 Cloudflare 设置 12 至 256 位 ADMIN_PASSWORD',503)
+      return error('站点登录信息尚未配置完整',503)
     }
     const seed=hex(await digest('startab-secret:'+secret))
+    const account=await digest(username)
+    const nameHash=hex(account)
     const raw=req.headers.get('cookie')?.match(/(?:^|;\s*)star_session=([a-f0-9]{64})(?:;|$)/)?.[1]
     const sid=raw ? hex(await digest(raw)) : ''
     const authorized=await this.ctx.blockConcurrencyWhile(async()=>{
-      // Changing the deployment secret recovers access without deleting the board.
-      if(this.get('seed')!==seed) {
+      // Renaming the account invalidates sessions but preserves in-app password changes.
+      const resetPassword=this.get('seed')!==seed
+      if(resetPassword || this.get('nameHash')!==nameHash) {
         this.ctx.storage.transactionSync(()=>{
           this.set('seed',seed)
-          this.set('credential',null)
+          this.set('nameHash',nameHash)
+          if(resetPassword) this.set('credential',null)
           this.sql.exec('DELETE FROM sessions')
           this.sql.exec('DELETE FROM attempts')
         })
@@ -129,9 +135,10 @@ export class Account extends DurableObject {
         const cred=this.get('credential')
         const ok=cred ? equal(bytes(cred.hash),bytes(hex(await derive(body.password,cred.salt,secret))))
           : equal(await digest(secret),await digest(body.password))
-        if (!ok) {
+        const nameMatches=!login || (typeof body.username==='string' && equal(account,await digest(body.username.trim())))
+        if (!ok || !nameMatches) {
           this.sql.exec('INSERT INTO attempts VALUES (?,1,?) ON CONFLICT(ip) DO UPDATE SET n=n+1',ip,Date.now()+600000)
-          return error('密码不正确',403)
+          return error(login?'用户名或密码不正确':'当前密码不正确',403)
         }
         const token=hex(crypto.getRandomValues(new Uint8Array(32)))
         const id=hex(await digest(token))

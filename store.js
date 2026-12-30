@@ -7,17 +7,15 @@ export async function api(path,body,method=body?'POST':'GET') {
     body:body?JSON.stringify(body):undefined
   })
   const result=await response.json().catch(()=>null)
+  if(response.status===401 && view.signedIn) lock()
+  if(response.status===503 && view.signedIn && result?.error==='站点登录信息尚未配置完整') lock(false)
   if (!response.ok || !result) throw Object.assign(Error(result?.error||'云端暂时不可用'),{status:response.status})
   return result
 }
 
-const guestKey='startab.guest.1'
-function localBoard() {
-  const saved=localStorage.getItem(guestKey)
-  return saved ? validate(JSON.parse(saved)) : initialState()
-}
-
 let view = {loading:true}
+let draft=null,epoch=0
+const sessions=typeof BroadcastChannel==='function' ? new BroadcastChannel('startab.session') : null
 const listeners=new Set()
 export const subscribe = listener=>{listeners.add(listener);return ()=>listeners.delete(listener)}
 export const snapshot = ()=>view
@@ -25,55 +23,63 @@ function patch(changes) {
   view={...view,...changes}
   listeners.forEach(fn=>fn())
 }
-function replace(data,remote,extras={}) {
-  patch({loading:false, data, active:startBoard(data), signedIn:!!remote, revision:remote?.revision||0,
-    pending:false, error:'', conflict:false, offline:false, configured:true, ...extras})
+function lock(configured=true,offline=false) {
+  epoch++
+  if(view.pending) draft={data:view.data,revision:view.revision}
+  patch({loading:false,signedIn:false,data:null,active:null,revision:0,
+    pending:false,conflict:false,offline,configured,error:''})
+}
+function replace(data,remote) {
+  patch({loading:false,data,active:startBoard(data),signedIn:true,revision:remote.revision,
+    pending:false,error:'',conflict:false,offline:false,configured:true})
 }
 export async function load() {
+  const id=epoch
   try {
     const remote=await api('state')
-    if(remote.signedIn) {
-      replace(remote.data?validate(remote.data):initialState(),remote)
-    } else replace(localBoard(),null,{configured:remote.configured})
-  } catch {
-    try { replace(localBoard(),null,{offline:true}) }
-    catch { patch({loading:false,fatal:'本地数据无法读取，请先备份浏览器中的站点数据。'}) }
-  }
+    if(epoch!==id)return
+    if(remote.signedIn) replace(remote.data?validate(remote.data):initialState(),remote)
+    else lock(remote.configured)
+  } catch { if(epoch===id)lock(true,true) }
 }
 
-export async function login(password, useLocal) {
-  const guest = view.signedIn ? null : view.data
-  await api('login',{password})
+export async function login(username,password) {
+  const id=++epoch
+  await api('login',{username,password})
   const remote=await api('state')
+  if(epoch!==id)return
   if(!remote.signedIn) throw Error('请允许此站点使用 Cookie 后重试')
-  if(view.signedIn && view.pending) {
-    patch({conflict:remote.revision!==view.revision,error:''})
+  if(draft) {
+    const {data,revision}=draft
+    draft=null
+    replace(data,{revision})
+    const conflict=remote.revision!==revision
+    patch({pending:true,conflict,error:conflict?'云端已有更新，请选择要保留的版本':''})
     if(!view.conflict) save()
     return
   }
-  const seed=useLocal && !remote.data && guest
-  replace(remote.data || seed || initialState(),remote)
-  if(seed) {patch({pending:true});save()}
+  replace(remote.data?validate(remote.data):initialState(),remote)
 }
 
 export async function logout() {
   if(view.pending) throw Error('还有未同步的修改，请先同步或备份')
   await api('logout',{})
-  replace(localBoard(),null)
+  lock()
+  sessions?.postMessage('logout')
 }
 
 export function edit(fn) {
+  if(!view.signedIn)throw Error('请先登录')
   const data=structuredClone(view.data)
   fn(data)
   validate(data)
-  if(!view.signedIn) localStorage.setItem(guestKey,JSON.stringify(data))
   const active=data.boards.some(b=>b.id===view.active)?view.active:startBoard(data)
-  patch({data,active,pending:view.signedIn})
-  if(view.signedIn) save()
+  patch({data,active,pending:true})
+  save()
 }
 
 export function switchBoard(id,temporary=false) {
-  if(!view.data.boards.some(b=>b.id===id)) return
+  if(!view.data?.boards.some(b=>b.id===id)) return
   if(!temporary && view.data.prefs.remember && view.data.last!==id) edit(data=>{data.last=id})
   patch({active:id})
 }
@@ -82,21 +88,23 @@ let saving=false
 export async function save() {
   if(!view.signedIn||saving||view.conflict||!view.pending) return
   saving=true
+  const id=epoch
   patch({error:''})
   try {
     while(view.pending && !view.conflict) {
       const {data,revision}=view
       const result=await api('state',{data,revision},'PUT')
+      if(epoch!==id)return
       patch({revision:result.revision,pending:view.data!==data})
     }
   } catch(e) {
-    patch({error:e.status===401?'登录已过期':e.status?e.message:'网络不可用，修改尚未同步',conflict:e.status===409})
+    if(epoch===id)patch({error:e.status?e.message:'网络不可用，修改尚未同步',conflict:e.status===409})
   } finally {saving=false}
 }
 
 export async function resolveConflict(keepMine) {
   const remote=await api('state')
-  if(!remote.signedIn) throw Error('登录已过期')
+  if(!remote.signedIn)return lock(remote.configured)
   if(keepMine) {
     patch({revision:remote.revision,conflict:false,error:''})
     await save()
@@ -105,25 +113,25 @@ export async function resolveConflict(keepMine) {
 
 let checking=false
 export async function refresh() {
-  if(checking||!view.signedIn||view.pending||document.hidden||document.querySelector('dialog,[data-moving]')) return
+  if(checking||!view.signedIn||document.hidden) return
   const before=view
   checking=true
   try {
     const remote=await api('state?revision='+before.revision)
-    if(view!==before || document.querySelector('dialog,[data-moving]')) return
-    if(!remote.signedIn) replace(localBoard(),null,{error:'登录已过期，请重新登录'})
-    else if(!remote.unchanged) {
+    if(view!==before)return
+    if(!remote.signedIn)return lock(remote.configured)
+    if(view.pending || document.querySelector('dialog,[data-moving]'))return
+    if(!remote.unchanged) {
       replace(validate(remote.data),remote)
       if(remote.data.boards.some(b=>b.id===before.active)) patch({active:before.active})
     } else if(view.offline) patch({offline:false})
   } catch {if(view===before)patch({offline:true})}
   finally {checking=false}
 }
-window.addEventListener('beforeunload',e=>{if(view.pending){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(view.pending||draft){e.preventDefault();e.returnValue=true}})
 window.addEventListener('online',()=>view.pending?save():refresh())
 window.addEventListener('focus',refresh)
 document.addEventListener('visibilitychange',refresh)
-window.addEventListener('storage',e=>{
-  if(!view.signedIn && e.key===guestKey && e.newValue) replace(localBoard(),null)
-})
+sessions?.addEventListener('message',e=>{if(e.data==='logout')lock()})
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
 setInterval(refresh,60000)

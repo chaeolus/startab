@@ -1,17 +1,18 @@
 import { unstable_dev } from 'wrangler'
 import { strict as assert } from 'node:assert'
-import { initialState } from './model.js'
+import { initialState, addItem } from './model.js'
 
-const password=crypto.randomUUID(), next=crypto.randomUUID()
-const worker=await unstable_dev('worker.js',{
+const username='测试用户'+crypto.randomUUID(), password=crypto.randomUUID(), next=crypto.randomUUID()
+const start=vars=>unstable_dev('worker.js',{
   config:'wrangler.jsonc', local:true, persist:false, port:0, ip:'127.0.0.1',
-  vars:{ADMIN_PASSWORD:password}, experimental:{disableExperimentalWarning:true}
+  vars, logLevel:'error', experimental:{disableExperimentalWarning:true}
 })
-const origin='http://'+worker.address+':'+worker.port
-async function request(path, session='', body, expected=200, source=origin){
+let worker
+async function request(path, session='', body, expected=200, source){
+  const origin='http://'+worker.address+':'+worker.port
   const res=await fetch(origin+'/api/'+path,{
     method:body?(path==='state'?'PUT':'POST'):'GET',
-    headers:{origin:source,'content-type':'application/json',cookie:session},
+    headers:{origin:source??origin,'content-type':'application/json',cookie:session},
     body:body?JSON.stringify(body):undefined
   })
   const data=await res.json()
@@ -20,16 +21,30 @@ async function request(path, session='', body, expected=200, source=origin){
   if(cookie)assert.match(cookie,/HttpOnly; SameSite=Strict/)
   return {...data,cookie:cookie?.split(';')[0]}
 }
+for(const vars of [{ADMIN_USERNAME:'',ADMIN_PASSWORD:password},{ADMIN_USERNAME:username,ADMIN_PASSWORD:''}]){
+  worker=await start(vars)
+  try{
+    const state=await request('state')
+    assert.equal(state.signedIn,false)
+    assert.equal(state.configured,false)
+    await request('login','',{username,password},503)
+  }finally{await worker.stop()}
+}
+worker=await start({ADMIN_USERNAME:username,ADMIN_PASSWORD:password})
 try{
+  const origin='http://'+worker.address+':'+worker.port
   const home=await fetch(origin)
   assert.ok(home.ok)
   assert.match(await home.text(),/<title>startab/)
   assert.equal((await request('state')).signedIn,false)
-  await request('login','',{password},403,'https://example.org')
-  await request('login','',{password:'wrong'},403)
-  const first=(await request('login','',{password})).cookie
-  const second=(await request('login','',{password})).cookie
+  await request('login','',{username,password},403,'https://example.org')
+  await request('login','',{password},403)
+  await request('login','',{username:'wrong',password},403)
+  await request('login','',{username,password:'wrong'},403)
+  const first=(await request('login','',{username,password})).cookie
+  const second=(await request('login','',{username,password})).cookie
   assert.ok(first&&second&&first!==second)
+  assert.equal((await request('state',first)).data,null)
   const data=initialState()
   await request('state','',{data,revision:0},401)
   await request('state',first,{data:{},revision:0},400)
@@ -37,13 +52,17 @@ try{
   assert.deepEqual((await request('state',second)).data,data)
   assert.ok((await request('state?revision=1',second)).unchanged)
   await request('state',second,{data,revision:0},409)
+  addItem(data,'boards',{name:'工作'})
+  await request('state',first,{data,revision:1})
+  assert.equal((await request('state')).data,undefined)
   await request('title',first,{url:'http://localhost/'},422)
   const updated=(await request('password',first,{password,next})).cookie
   assert.equal((await request('state',second)).signedIn,false)
   assert.deepEqual((await request('state',updated)).data,data)
   await request('logout',updated,{})
   assert.equal((await request('state',updated)).signedIn,false)
-  await request('login','',{password},403)
-  assert.ok((await request('login','',{password:next})).cookie)
-  console.log('已验证静态资源、登录、跨会话同步、版本冲突、改密和退出')
+  await request('login','',{username,password},403)
+  const again=(await request('login','',{username,password:next})).cookie
+  assert.deepEqual((await request('state',again)).data,data)
+  console.log('已验证部署配置、用户名和密码、空白初始化、同步冲突、改密与退出')
 }finally{await worker.stop()}

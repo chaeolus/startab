@@ -1,9 +1,9 @@
 import { useState, useRef, useLayoutEffect } from 'react'
 import { Plus, Check, SquarePen, Trash2, ArrowUp, ArrowDown, Star, MoreHorizontal, ChevronUp, CornerDownLeft,
-  LoaderCircle, WandSparkles, Download, Upload, Globe, Undo2 } from 'lucide-react'
-import { uid, normalize, groups, columns, locate, transfer, linkList, findLink, removeBoard,
+  LoaderCircle, WandSparkles, Download, Upload, Globe, Undo2, Eye, EyeOff } from 'lucide-react'
+import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
   validate, bookmarkHtml } from './model.js'
-import { api, edit, login, switchBoard, resolveConflict } from './store.js'
+import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
 import { useUI, IconButton, Handle, SiteIcon, Modal, Actions } from './ui.jsx'
 
 function Field({label,children}) {
@@ -16,12 +16,11 @@ function Problem({text}) {return text?<p role="alert" className="problem">{text}
 function fail(e){return e.name==='TimeoutError'?'连接超时，请稍后再试':e.message||'操作失败'}
 
 export function LinkFields({item,group,quick,expanded=true,expand}) {
-  const {signedIn,notify,close}=useUI()
+  const {notify,close}=useUI()
   const [url,setUrl]=useState(item?.url||''),[name,setName]=useState(item?.name||''),[note,setNote]=useState(item?.note||'')
   const [problem,setProblem]=useState(''),[busy,setBusy]=useState(false),[options,choose]=useState([])
   const input=useRef()
   async function lookup() {
-    if(!signedIn){setProblem('登录后可自动获取标题，也可以直接手动填写');return}
     if(options.length){choose([]);return}
     setBusy(true);setProblem('')
     try {
@@ -38,7 +37,7 @@ export function LinkFields({item,group,quick,expanded=true,expand}) {
     try {
       const u=normalize(url)
       let title=name.trim()
-      if(quick && !title && signedIn) {
+    if(quick && !title) {
         setBusy(true)
         try{title=(await api('title',{url:u})).titles[0]}catch{}
       }
@@ -97,7 +96,7 @@ function Group({item,col}) {
 function Move({kind,item}) {
   const {data,active,close,notify,change}=useUI()
   const isLink=kind==='link'
-  const [board,setBoard]=useState(active)
+  const [board,setBoard]=useState(active??'inbox')
   const [dest,setDest]=useState('')
   const cols=data.boards.find(b=>b.id===board)?.columns
   const options=isLink ? cols?.flat().map(g=>[g.id,g.name]) : cols.map((c,i)=>[String(i),'第 '+(i+1)+' 列'])
@@ -121,18 +120,19 @@ function Move({kind,item}) {
 
 function Preferences() {
   const {data,close,change}=useUI()
-  const [prefs,set]=useState(data.prefs)
+  const [changes,set]=useState({})
+  const prefs={...data.prefs,...changes}
   useLayoutEffect(()=>{
     document.documentElement.dataset.theme=prefs.theme
     return ()=>{document.documentElement.dataset.theme=data.prefs.theme}
   },[prefs.theme,data.prefs.theme])
-  const toggle=(k,label)=><Toggle label={label} checked={prefs[k]} set={v=>set({...prefs,[k]:v})}/>
+  const toggle=(k,label)=><Toggle label={label} checked={prefs[k]} set={v=>set({...changes,[k]:v})}/>
   const select=(k,label,options)=><label className="select">{label}
-    <select value={prefs[k]} onChange={e=>set({...prefs,[k]:e.target.value})}>
+    <select value={prefs[k]} onChange={e=>set({...changes,[k]:e.target.value})}>
       {Object.entries(options).map(([id,label])=><option value={id} key={id}>{label}</option>)}
     </select></label>
   return <Modal title="偏好设置" wide>
-    <form className="form preferences" onSubmit={e=>{e.preventDefault();if(change(d=>{d.prefs=prefs}))close()}}>
+    <form className="form preferences" onSubmit={e=>{e.preventDefault();if(!Object.keys(changes).length||change(d=>Object.assign(d.prefs,changes)))close()}}>
       <h3>外观样式</h3>
       {select('theme','主题',{system:'跟随系统',light:'浅色',dark:'深色'})}
       {select('width','页面宽度',{960:'窄(960px)',1200:'默认(1200px)',1440:'宽(1440px)',full:'全宽'})}
@@ -153,7 +153,7 @@ function Manager({type}) {
   const {data,change,close,active}=useUI()
   const list=data[type]
   const boards=type==='boards', noun=boards?'面板':'搜索引擎'
-  const [editing,set]=useState(null),[deleting,del]=useState(null),[problem,err]=useState('')
+  const [editing,set]=useState(list.length?null:{name:'',url:''}),[deleting,del]=useState(null),[problem,err]=useState('')
   const current=boards?data.home:data.engine
   const form=useRef()
   function start(x) {
@@ -173,19 +173,13 @@ function Manager({type}) {
       edit(d=>{
         const fields=boards?{name}:{name,url}
         if(editing.id)Object.assign(d[type].find(x=>x.id===editing.id),fields)
-        else d[type].push({...fields,id:uid(),...(boards?{columns:columns()}:{})})
+        else addItem(d,type,fields)
       })
       start(null)
     }catch(e){err(fail(e))}
   }
   function remove(id) {
-    change(d=>{
-      if(boards)removeBoard(d,id)
-      else {
-        d.engines=d.engines.filter(x=>x.id!==id)
-        if(d.engine===id)d.engine=d.engines[0].id
-      }
-    })
+    change(d=>removeItem(d,type,id))
     del(null)
   }
   return <Modal title={noun+'管理'} wide>
@@ -204,7 +198,7 @@ function Manager({type}) {
           {boards&&!data.prefs.remember&&current!==x.id&&<IconButton label="设为默认" className={current===x.id?'active':''}
             onClick={()=>change(d=>{d[boards?'home':'engine']=x.id})}><Star fill={current===x.id?'currentColor':'none'}/></IconButton>}
           <IconButton label={'编辑'+noun} onClick={()=>start({...x})}><SquarePen/></IconButton>
-          <IconButton label={'删除'+noun} disabled={list.length===1} onClick={()=>{start(null);del(x.id)}}><Trash2/></IconButton>
+          <IconButton label={'删除'+noun} onClick={()=>{start(null);del(x.id)}}><Trash2/></IconButton>
         </div>
         {deleting===x.id&&<div className="verify">删除{boards?'面板及所有内容':'此引擎'}？
           <button onClick={()=>del(null)}>取消</button><button className="danger" onClick={()=>remove(x.id)}>确认删除</button></div>}
@@ -212,7 +206,7 @@ function Manager({type}) {
     </div>
     <div className="manager-foot">
       {editing?<form ref={form} className="form inset" onSubmit={submit}>
-        <div className="inline"><input required aria-label={noun+'名称'} value={editing.name} placeholder={'输入'+noun+'名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
+        <div className="inline"><input data-focus required aria-label={noun+'名称'} value={editing.name} placeholder={'输入'+noun+'名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
           <button type="submit" className="icon" aria-label="保存"><Check/></button>
           <IconButton label="取消" onClick={()=>start(null)}><Undo2/></IconButton></div>
         {!boards&&<input required aria-label="搜索地址" value={editing.url} placeholder="https://example.com/search?q=%s" maxLength={4096} onChange={e=>set({...editing,url:e.target.value})}/>}
@@ -225,37 +219,63 @@ function Manager({type}) {
   </Modal>
 }
 
-function Auth({passwordMode}) {
-  const {signedIn,configured,offline,close,notify}=useUI()
-  const [problem,err]=useState(''),[busy,set]=useState(false),[useLocal,seed]=useState(true)
+export function LoginPage({configured,offline}) {
+  const [problem,err]=useState(''),[busy,set]=useState(false),[show,reveal]=useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    if(busy)return
+    const {username,password}=Object.fromEntries(new FormData(e.currentTarget))
+    set(true);err('')
+    try{await login(username,password)}
+    catch(e){err(e.status?e.message:'登录未完成，请检查网络和浏览器 Cookie 设置。')}
+    finally{set(false)}
+  }
+  return <main className="login-page">
+    <section className="login-panel">
+      <h1 className="brand"><span>startab</span></h1>
+      {configured&&!offline?<form className="form" onSubmit={submit}>
+        <Field label="用户名"><input name="username" required maxLength={64} autoFocus autoCapitalize="none"
+          autoComplete="username" spellCheck="false" placeholder="输入用户名"/></Field>
+        <Field label="密码"><div className="inline">
+          <input name="password" required maxLength={256} type={show?'text':'password'} placeholder="输入密码" autoComplete="current-password"/>
+          <IconButton label={show?'隐藏密码':'显示密码'} onClick={()=>reveal(!show)}>{show?<EyeOff/>:<Eye/>}</IconButton>
+        </div></Field>
+        <Problem text={problem}/>
+        <div className="actions"><button className="btn primary" disabled={busy} type="submit">{busy?'正在登录…':'登录'}</button></div>
+      </form>:<div className="form">
+        <p role="alert">{offline?'无法连接登录服务，请检查网络。':'登录尚未启用。请在 Cloudflare 设置 ADMIN_USERNAME 和 ADMIN_PASSWORD 后重新部署。'}</p>
+        <button className="btn" onClick={load}>重新检查</button>
+      </div>}
+    </section>
+  </main>
+}
+
+function Password() {
+  const {close,notify}=useUI()
+  const [problem,err]=useState(''),[busy,set]=useState(false)
   async function submit(e){
     e.preventDefault()
     const {password,next,repeat}=Object.fromEntries(new FormData(e.currentTarget))
     set(true)
     try{
-      if(passwordMode) {
-        if(next!==repeat) throw Error('两次输入的新密码不一致')
-        await api('password',{password,next})
-      } else await login(password,useLocal)
-      close();notify(passwordMode?'密码已修改，其他设备需重新登录':'已登录')
+      if(next!==repeat) throw Error('两次输入的新密码不一致')
+      await api('password',{password,next})
+      close();notify('密码已修改，其他设备需重新登录')
     } catch(e){err(fail(e))} finally{set(false)}
   }
-  return <Modal title={passwordMode?'修改密码':'登录同步'}>
+  return <Modal title="修改密码">
     <form className="form" onSubmit={submit}>
-      {!passwordMode&&<p className="hint">{!configured?'此站点尚未配置云端密码，请在 Cloudflare 中设置 ADMIN_PASSWORD。':offline?'暂时无法连接云端，请检查网络后再试。':'使用此部署的个人密码登录。首次登录使用部署时设置的密码。'}</p>}
-      <Field label={passwordMode?'当前密码':'密码'}><input name="password" required data-focus type="password" placeholder="输入密码" autoComplete="current-password" maxLength={256}/></Field>
-      {passwordMode&&<>
+      <Field label="当前密码"><input name="password" required data-focus type="password" placeholder="输入密码" autoComplete="current-password" maxLength={256}/></Field>
         <Field label="新密码"><input name="next" required type="password" placeholder="至少 12 位" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
         <Field label="确认新密码"><input name="repeat" required type="password" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
-      </>}
-      {!passwordMode&&!signedIn&&<Toggle label="云端为空时，导入本机书签和设置" checked={useLocal} set={seed}/>}
       <Problem text={problem}/>
-      <Actions label={busy?'请稍候…':passwordMode?'保存':'登录'} disabled={busy}/>
+      <Actions label={busy?'请稍候…':'保存'} disabled={busy}/>
     </form>
   </Modal>
 }
 
-function download(data,html=false) {
+function download(html=false) {
+  const data=snapshot().data
   const file=new Blob([html?bookmarkHtml(data):JSON.stringify(data,null,2)],{type:html?'text/html;charset=utf-8':'application/json'})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(file)
@@ -265,7 +285,7 @@ function download(data,html=false) {
 }
 
 function Backup({conflict}) {
-  const {data,close,signedIn,notify,change}=useUI()
+  const {data,close,notify,change}=useUI()
   const [file,set]=useState(null),[problem,err]=useState(''),[choice,pick]=useState(null)
   async function restore(e) {
     e.preventDefault()
@@ -281,8 +301,8 @@ function Backup({conflict}) {
   return <Modal title={conflict?'云端已有更新':'数据导出与恢复'}>
     <form className="form" onSubmit={restore}>
       <p className="hint">{conflict?'另一台设备已保存新版本。请先备份当前修改，再选择要保留的版本。':'JSON 包含全部面板、收集箱、搜索引擎和设置。HTML 可导入浏览器。'}</p>
-      <div className="backup"><button type="button" className="btn" onClick={()=>download(data)}><Download/>JSON 备份</button>
-        <button type="button" className="btn" onClick={()=>download(data,true)}><Globe/>HTML 书签</button></div>
+      <div className="backup"><button type="button" className="btn" onClick={()=>download()}><Download/>JSON 备份</button>
+        <button type="button" className="btn" onClick={()=>download(true)}><Globe/>HTML 书签</button></div>
       {conflict?<Field label="保留版本"><select required value={choice||''} onChange={e=>pick(e.target.value)}>
         <option value="">请选择</option><option value="cloud">读取云端，放弃本机修改</option><option value="mine">保留本机，覆盖云端内容</option>
       </select></Field>:<label className="file"><Upload size={16}/>选择 JSON 备份文件<input type="file" accept=".json" onChange={async e=>{
@@ -294,7 +314,7 @@ function Backup({conflict}) {
         } catch {err('无效的 startab 备份文件')}
       }}/></label>}
       {!conflict&&<Toggle label="通过 Google 获取公开域名的网站图标" checked={data.prefs.icons} set={v=>change(d=>{d.prefs.icons=v})}/>}
-      {file&&<p className="problem">将使用备份中的 {file.boards.length} 个面板和 {groups(file).length} 个模块覆盖{signedIn?'云端':'本机'}现有数据，请先导出备份。</p>}
+      {file&&<p className="problem">将使用备份中的 {file.boards.length} 个面板和 {groups(file).length} 个模块覆盖云端现有数据，请先导出备份。</p>}
       <Problem text={problem}/>
       {(file||choice)&&<Actions alarm label={conflict?'确认选择':'确认覆盖'}/>}
     </form>
@@ -312,8 +332,7 @@ export function Editor({modal}) {
     case 'prefs':return <Preferences/>
     case 'engines':
     case 'boards':return <Manager type={modal.type}/>
-    case 'password':
-    case 'login':return <Auth passwordMode={modal.type==='password'}/>
+    case 'password':return <Password/>
     case 'conflict':
     case 'backup':return <Backup conflict={modal.type==='conflict'}/>
   }

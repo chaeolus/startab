@@ -7,3 +7,17 @@ dist/
 .DS_Store
 *.log
 coverage/
+
+# Private keys, local exports and test artifacts
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+startab-*.json
+startab-*.html
+backups/
+screenshots/
+playwright-report/
+test-results/

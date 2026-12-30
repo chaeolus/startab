@@ -2,17 +2,17 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Search, CornerDownLeft, Archive, Menu, UserRoundCog, LayoutGrid, LockKeyhole,
-  CloudDownload, LogOut, Cloud, CloudCheck, CloudOff, LoaderCircle, LayoutPanelTop, MoreHorizontal, BookmarkPlus,
+  CloudDownload, LogOut, CloudCheck, CloudOff, LoaderCircle, LayoutPanelTop, MoreHorizontal, BookmarkPlus,
   SquarePen, Trash2, Copy, ArrowRightLeft, X, Plus, RefreshCw, ChevronLast
 } from 'lucide-react'
-import { groups, findLink, locate } from './model.js'
+import { groups, findLink, locate, preferences } from './model.js'
 import { subscribe, snapshot, load, edit, switchBoard, logout, save, refresh } from './store.js'
 import { UI, useUI, Handle, IconButton, SiteIcon, Popup } from './ui.jsx'
-import { Editor, LinkFields } from './editors.jsx'
+import { Editor, LinkFields, LoginPage } from './editors.jsx'
 import './app.css'
 
 function SearchBox() {
-  const {data,change}=useUI()
+  const {data,change,open,notify}=useUI()
   const engine=data.engines.find(e=>e.id===data.engine)
   const [q,setQ]=useState(''), [show,setShow]=useState(false), [index,setIndex]=useState(-1)
   const [engines,setEngines]=useState(false)
@@ -43,18 +43,26 @@ function SearchBox() {
   }
   function search(e) {
     e.preventDefault()
-    if(show&&index>=0) {
-      if(index<matches.length)visit(matches[index].url,data.prefs.newWindow)
-      else select(data.engines[index-matches.length])
-    } else if(needle)visit(engine.url.replaceAll('%s',encodeURIComponent(q.trim())),data.prefs.newSearch)
-    else {input.current.focus();setShow(true)}
+    if(show&&index>=0&&engines&&data.engines[index])return select(data.engines[index])
+    if(show&&index>=0&&matches[index])return visit(matches[index].url,data.prefs.newWindow)
+    if(needle&&engine)return visit(engine.url.replaceAll('%s',encodeURIComponent(q.trim())),data.prefs.newSearch)
+    if(needle&&matches.length)return visit(matches[0].url,data.prefs.newWindow)
+    if(!engine) {
+      if(needle) notify('没有匹配的书签')
+      else open('engines')
+      return
+    }
+    input.current.focus();setEngines(true);setShow(true)
   }
   return <div className="searchbox" ref={box}>
     <form className="searchbar" onSubmit={search}>
-      <IconButton label={'切换搜索引擎 · '+engine.name} onClick={()=>{setEngines(true);setShow(!show||!engines);setIndex(-1);input.current.focus()}}>
-        {data.prefs.icons?<SiteIcon item={engine}/>:<Search/>}
+      <IconButton label={engine?'切换搜索引擎 · '+engine.name:'添加搜索引擎'} onClick={()=>{
+        if(!engine)return open('engines')
+        setEngines(true);setShow(!show||!engines);setIndex(-1);input.current.focus()
+      }}>
+        {engine&&data.prefs.icons?<SiteIcon item={engine}/>:<Search/>}
       </IconButton>
-      <input aria-label="搜索" ref={input} placeholder={'使用 '+engine.name+' 进行搜索...'} autoComplete="off" value={q}
+      <input aria-label="搜索" ref={input} placeholder={engine?'使用 '+engine.name+' 进行搜索...':'搜索书签'} autoComplete="off" value={q}
         onClick={()=>{setEngines(false);setShow(!!needle);setIndex(-1)}}
         onChange={e=>{setQ(e.target.value);setIndex(-1);setEngines(false);setShow(true)}}
         onKeyDown={e=>{
@@ -68,7 +76,7 @@ function SearchBox() {
       {q&&<IconButton label="清空" onClick={()=>{setQ('');setShow(false);setIndex(-1);input.current.focus()}}><X size={16}/></IconButton>}
       <button aria-label="搜索" className="icon" type="submit"><CornerDownLeft size={16}/></button>
     </form>
-    {show&&(engines||matches.length>0)&&<div className={'searchlist '+(engines?'engines':'')}>
+    {show&&((engines&&engine)||matches.length>0)&&<div className={'searchlist '+(engines?'engines':'')}>
       {matches.length>0&&<section>{matches.map((l,i)=><button key={l.id} className={index===i?'hover':''}
         onClick={()=>visit(l.url,data.prefs.newWindow)}><SiteIcon item={l}/><b>{l.name}</b><small>{new URL(l.url).hostname}</small></button>)}</section>}
       {engines&&<div>{data.engines.map((en,i)=><button key={en.id} title={en.url} onClick={()=>select(en)}
@@ -79,12 +87,11 @@ function SearchBox() {
 }
 
 function Header({sidebar,toggle}) {
-  const {data,active,open,menu,notify,signedIn,error,pending,offline,conflict}=useUI()
-  const status=!signedIn?'登录同步':error||offline?'同步异常':pending?'正在同步':'已同步'
-  const Status=!signedIn?Cloud:error||offline?CloudOff:pending?LoaderCircle:CloudCheck
+  const {data,active,open,menu,notify,error,pending,offline,conflict}=useUI()
+  const status=error||offline?'同步异常':pending?'正在同步':'已同步'
+  const Status=error||offline?CloudOff:pending?LoaderCircle:CloudCheck
   function sync() {
-    if(!signedIn||error==='登录已过期')open('login')
-    else if(conflict)open('conflict')
+    if(conflict)open('conflict')
     else if(pending)save()
     else refresh().then(()=>notify(snapshot().offline?'连接失败':'已检查云端版本'))
   }
@@ -93,9 +100,9 @@ function Header({sidebar,toggle}) {
       [status,Status,sync],['-'],
       ['偏好设置',UserRoundCog,()=>open('prefs')],['面板管理',LayoutGrid,()=>open('boards')],
       ['搜索引擎',Search,()=>open('engines')],
-      signedIn&&['修改密码',LockKeyhole,()=>open('password')],
-      ['数据导出',CloudDownload,()=>open('backup')],signedIn&&['-'],
-      signedIn&&['退出登录',LogOut,()=>logout().catch(e=>notify(e.message))]
+      ['修改密码',LockKeyhole,()=>open('password')],
+      ['数据导出',CloudDownload,()=>open('backup')],['-'],
+      ['退出登录',LogOut,()=>logout().catch(e=>notify(e.message))]
     ])
   }
   return <header>
@@ -105,8 +112,8 @@ function Header({sidebar,toggle}) {
       </button>
       <SearchBox/>
       <nav>
-        {(!signedIn||error||pending)&&<button className={'sync '+(error?'danger':'')} title={status} aria-label={status} onClick={sync}>
-          <Status className={pending&&!error?'spinner':''}/>{!signedIn&&<span>登录同步</span>}
+        {(offline||error||pending)&&<button className={'sync '+(error?'danger':'')} title={status} aria-label={status} onClick={sync}>
+          <Status className={pending&&!error?'spinner':''}/>
         </button>}
         <IconButton label={sidebar?'关闭收集箱':'收集箱'} className={sidebar?'selected':''} onClick={toggle}>
           <Archive/>{!!data.inbox.length&&<i/>}
@@ -201,7 +208,7 @@ function Sidebar({toggle}) {
 
 function Workspace() {
   const ui=useUI()
-  const {data,active,error,signedIn,conflict,open}=ui
+  const {data,active,error,conflict,open}=ui
   const [side,toggle]=useState(false)
   useEffect(()=>{
     function escape(e) {
@@ -215,17 +222,19 @@ function Workspace() {
     <div className="surface">
       <Header sidebar={side} toggle={()=>toggle(!side)}/>
       {error&&<div className="notice"><span>{error}</span>
-        <button onClick={()=>conflict?open('conflict'):!signedIn||error==='登录已过期'?open('login'):save()}>
-          {conflict?'处理冲突':!signedIn||error==='登录已过期'?'重新登录':'重试'}</button>
+        <button onClick={()=>conflict?open('conflict'):save()}>
+          {conflict?'处理冲突':'重试'}</button>
         <button onClick={()=>open('backup')}>备份</button></div>}
-      <main className="wrap" key={board.id} aria-label={board.name}>
+      {!board?<main className="first-board">
+        <button className="btn" onClick={()=>open('boards')}><Plus/>添加面板</button>
+      </main>:<main className="wrap" key={board.id} aria-label={board.name}>
         {board.columns.map((col,index)=>
           <section className="column" key={index} data-drop="group" data-dest={index}>
             {col.map(group=><Card key={group.id} col={index} group={group}/>)}
             <button className="new-module" aria-label={'在第 '+(index+1)+' 列添加模块'}
               title="添加模块" onClick={()=>open('group',{col:index})}><LayoutPanelTop size={18}/></button>
           </section>)}
-      </main>
+      </main>}
     </div>
     {side&&<><button className="scrim" aria-label="关闭侧栏" onClick={()=>toggle(false)}/><Sidebar toggle={()=>toggle(false)}/></>}
   </div>
@@ -239,7 +248,7 @@ function App() {
   useEffect(()=>{
     document.documentElement.dataset.theme=view.data?.prefs.theme||'system'
   },[view.data?.prefs.theme])
-  useEffect(()=>{setModal(null);setPopup(null)},[view.signedIn])
+  useEffect(()=>{setModal(null);setPopup(null);setMessage('')},[view.signedIn])
   const notify=text=>{setMessage(text);clearTimeout(timer.current);timer.current=setTimeout(()=>setMessage(''),2600)}
   const open=(type,props={})=>{setPopup(null);setModal({type,...props})}
   const menu=(e,items)=>{
@@ -249,10 +258,11 @@ function App() {
   function change(fn) {
     try {edit(fn);return true} catch(e){notify(e.message);return false}
   }
-  if(view.fatal)return <p>{view.fatal}</p>
   if(view.loading)return <div className="loading"><LoaderCircle className="spinner"/>正在打开导航…</div>
-  return <UI.Provider value={{...view,open,menu,notify,change,close:()=>setModal(null)}}>
-    <Workspace key={String(view.signedIn)}/>
+  if(!view.signedIn)return <LoginPage configured={view.configured} offline={view.offline}/>
+  const data={...view.data,prefs:preferences(view.data)}
+  return <UI.Provider value={{...view,data,open,menu,notify,change,close:()=>setModal(null)}}>
+    <Workspace/>
     {popup&&<Popup popup={popup} dismiss={()=>setPopup(null)}/>}
     {modal&&<Editor key={modal.type} modal={modal}/>}
     {message&&<div className="toast" role="status">{message}</div>}

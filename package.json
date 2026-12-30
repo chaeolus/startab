@@ -4,6 +4,9 @@
   "private": true,
   "cloudflare": {
     "bindings": {
+      "ADMIN_USERNAME": {
+        "description": "设置个人登录用户名，1 至 64 个字符，区分大小写。"
+      },
       "ADMIN_PASSWORD": {
         "description": "为个人导航设置 12 至 256 位独立初始密码。请在密码管理器中生成并保存，不要使用公开的示例值。"
       },

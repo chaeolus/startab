@@ -1,45 +1,15 @@
 export const uid = () => crypto.randomUUID()
 export const columns = () => Array.from({length: 5}, () => [])
-export const defaults = {
+// Presentation fallbacks only. A new account stores no preferences or providers.
+const displayOptions = {
   theme: 'system', width: '1200', newWindow: true, singleLine: false,
   notes: 'always', doubleClick: 'none', placement: 'bottom',
-  newSearch: true, focus: true, remember: false, icons: true
+  newSearch: true, focus: true, remember: false, icons: false
 }
+export const preferences = data => ({...displayOptions,...data.prefs})
 
 export function initialState() {
-  const content = [
-    [
-      ['常用', ['百度','www.baidu.com'], ['必应','cn.bing.com'], ['Google','www.google.com'], ['维基百科','zh.wikipedia.org'], ['高德地图','www.amap.com']],
-      ['资讯', ['今日头条','www.toutiao.com'], ['澎湃新闻','www.thepaper.cn'], ['36氪','36kr.com'], ['少数派','sspai.com']]
-    ],
-    [
-      ['社区', ['知乎','www.zhihu.com'], ['小红书','www.xiaohongshu.com'], ['豆瓣','www.douban.com'], ['微博','weibo.com'], ['即刻','web.okjike.com'], ['掘金','juejin.cn']],
-      ['影音', ['哔哩哔哩','www.bilibili.com'], ['网易云音乐','music.163.com'], ['QQ 音乐','y.qq.com'], ['优酷','www.youku.com']]
-    ],
-    [
-      ['效率工具', ['飞书','www.feishu.cn'], ['腾讯文档','docs.qq.com'], ['语雀','www.yuque.com'], ['Notion','www.notion.so'], ['WPS','www.wps.cn']],
-      ['人工智能', ['ChatGPT','chatgpt.com'], ['DeepSeek','chat.deepseek.com'], ['豆包','www.doubao.com'], ['Kimi','www.kimi.com'], ['通义','tongyi.aliyun.com']]
-    ],
-    [
-      ['开发', ['GitHub','github.com'], ['Cloudflare','dash.cloudflare.com'], ['MDN','developer.mozilla.org'], ['Stack Overflow','stackoverflow.com'], ['npm','www.npmjs.com'], ['CodePen','codepen.io']],
-      ['设计', ['Figma','www.figma.com'], ['站酷','www.zcool.com.cn'], ['Behance','www.behance.net'], ['Unsplash','unsplash.com']]
-    ],
-    [
-      ['生活', ['淘宝','www.taobao.com'], ['京东','www.jd.com'], ['大众点评','www.dianping.com'], ['铁路 12306','www.12306.cn'], ['携程旅行','www.ctrip.com']],
-      ['阅读', ['微信读书','weread.qq.com'], ['豆瓣读书','book.douban.com'], ['中国大学 MOOC','www.icourse163.org'], ['TED','www.ted.com']]
-    ]
-  ]
-  const board = { id: uid(), name: '导航', columns: content.map(col => col.map(([name, ...items]) => ({
-    id: uid(), name, links: items.map(([name, host]) => ({id: uid(), name, url: 'https://' + host + '/', note: ''}))
-  }))) }
-  const engines = [
-    ['Bing','https://cn.bing.com/search?q=%s'], ['百度','https://www.baidu.com/s?wd=%s'],
-    ['Google','https://www.google.com/search?q=%s'], ['抖音','https://www.douyin.com/search/%s'],
-    ['Bilibili','https://search.bilibili.com/all?keyword=%s'],
-    ['知乎','https://www.zhihu.com/search?type=content&q=%s'], ['豆瓣','https://www.douban.com/search?q=%s']
-  ].map(([name,url])=>({id:uid(), name, url}))
-  return { schema:1, boards:[board], home:board.id, last:board.id, inbox:[],
-    engines, engine:engines[0].id, prefs:{...defaults} }
+  return {schema:1, boards:[], home:null, last:null, inbox:[], engines:[], engine:null, prefs:{}}
 }
 
 export function normalize(input) {
@@ -75,11 +45,23 @@ export function transfer(from,to,id,before=null) {
   return true
 }
 
-export function removeBoard(data,id) {
-  if (data.boards.length<=1) throw Error('请至少保留一个面板')
-  data.boards = data.boards.filter(x=>x.id!==id)
-  if (data.home===id) data.home = data.boards[0].id
-  if (data.last===id) data.last = data.home
+export function addItem(data,type,fields) {
+  const id=uid()
+  if(type==='boards') {
+    data.boards.push({id,name:fields.name,columns:columns()})
+    if(!data.home) data.home=data.last=id
+  } else {
+    data.engines.push({id,name:fields.name,url:fields.url})
+    if(!data.engine) data.engine=id
+  }
+}
+
+export function removeItem(data,type,id) {
+  data[type]=data[type].filter(x=>x.id!==id)
+  if(type==='boards'){
+    if(data.home===id) data.home=data.boards[0]?.id??null
+    if(data.last===id) data.last=data.home
+  } else if(data.engine===id) data.engine=data.engines[0]?.id??null
 }
 
 export function validate(data) {
@@ -109,12 +91,14 @@ export function validate(data) {
     item(e)
     check(str(e.url,4096) && e.url.includes('%s') && normalize(e.url)===e.url)
   })
-  for (const key of ['home','last']) check(data.boards.some(b=>b.id===data[key]))
-  check(data.engines.some(e=>e.id===data.engine))
+  for (const key of ['home','last']) check(data.boards.length?data.boards.some(b=>b.id===data[key]):data[key]===null)
+  check(data.engines.length?data.engines.some(e=>e.id===data.engine):data.engine===null)
   const options = {theme:['system','light','dark'],width:['960','1200','1440','full'],
     notes:['always','hover','never'], doubleClick:['none','settings','add'],placement:['top','bottom']}
-  for (const [k,v] of Object.entries(defaults)) {
-    const current = data.prefs?.[k]
+  check(data.prefs && typeof data.prefs==='object' && !Array.isArray(data.prefs))
+  for (const [k,current] of Object.entries(data.prefs)) {
+    check(Object.hasOwn(displayOptions,k))
+    const v=displayOptions[k]
     check(typeof current===typeof v && (!Object.hasOwn(options,k)||options[k].includes(current)))
   }
   if (new TextEncoder().encode(JSON.stringify(data)).length>1500000) throw Error('书签数据已超过 1.5 MB，请先精简内容')
