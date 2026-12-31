@@ -142,8 +142,19 @@ async function run(){
       check(!$('.ghost,.drag-slot,[data-moving],[data-drag-source],dialog'),'Esc 取消拖动并复原 '+handle)
     }
   }
-  for(const [selector,label] of [['.row .more','删除链接'],['.card-head .more','删除模块']]){
-    await hit(selector)
+  for(const [row,kind] of [['.row','链接'],['.card-head','模块']]){
+    await hit(row+' .more')
+    const moves=[...document.querySelectorAll('.popup>button')].filter(b=>b.innerText==='移动到')
+    check(moves.length===1&&moves[0].offsetHeight>0,kind+'菜单显示一个移动到入口')
+    await hit(moves[0])
+    check(!$('.popup')&&$('dialog')?.ariaLabel==='移动'+kind,kind+'菜单打开移动弹窗')
+    const name=$('dialog form p').textContent
+    await closeModal()
+    await hit(row+' .handle')
+    check($('dialog')?.ariaLabel==='移动'+kind&&$('dialog form p').textContent===name,kind+'手柄打开相同的移动弹窗')
+    await closeModal()
+    const label='删除'+kind
+    await hit(row+' .more')
     const before=$('.popup').offsetHeight
     await menuItem(label)
     check($('.popup').offsetHeight===before+30,label+' 展开高度')

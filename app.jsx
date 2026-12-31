@@ -153,17 +153,18 @@ function LinkRow({item,group}) {
     })
   }
   const modify=()=>open('link',{group,item})
+  const move=()=>open('move',{item,kind:'link'})
   function releaseFocus(e){
     if(e.button===0||e.button===1)e.currentTarget.blur()
   }
   function actions(e) {
     menu(e,[['编辑链接',SquarePen,modify],
       ['复制网址',Copy,async()=>{try{await navigator.clipboard.writeText(item.url);notify('网址已复制')}catch{notify('浏览器未允许复制')}}],
-      matchMedia('(pointer:coarse)').matches&&['移动到',ArrowRightLeft,()=>open('move',{item,kind:'link'})],
+      ['移动到',ArrowRightLeft,move],
       ['删除链接',Trash2,remove,'confirm']])
   }
   return <div className={'row'+(inbox?' collected':'')} data-drop="link" data-dest={group} data-item={item.id}>
-    <Handle item={item} kind="link" onClick={()=>open('move',{item,kind:'link'})}/>
+    <Handle item={item} kind="link" onClick={move}/>
     <a href={item.url} target={newWindow?'_blank':'_self'} rel="noreferrer" onClick={releaseFocus} onAuxClick={releaseFocus}
       title={item.name+(item.note&&notes==='hover'?'\n'+item.note:'')+'\n'+item.url}>
       <SiteIcon item={item}/>
@@ -176,7 +177,7 @@ function LinkRow({item,group}) {
       {confirm?<DeleteConfirm variant="inbox" onConfirm={remove} onCancel={()=>ask(false)}/>:<>
         <IconButton label="编辑链接" onClick={modify}><SquarePen size={12}/>编辑</IconButton>
         <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2 size={12}/>删除</IconButton>
-        <IconButton label="移动到" className="touch-move" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft size={12}/>移动</IconButton></>}
+        <IconButton label="移动到" className="touch-move" onClick={move}><ArrowRightLeft size={12}/>移动</IconButton></>}
     </div>:<IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>}
   </div>
 }
@@ -185,9 +186,10 @@ function Card({group,col}) {
   const {open,menu,change,data}=useUI()
   const add=()=>open('link',{group:group.id})
   const settings=()=>open('group',{item:group})
+  const move=()=>open('move',{item:group,kind:'group'})
   function actions(e){
     menu(e,[['添加链接',BookmarkPlus,add],['-'],['模块设置',SquarePen,settings],
-      matchMedia('(pointer:coarse)').matches&&['移动到',ArrowRightLeft,()=>open('move',{item:group,kind:'group'})],
+      ['移动到',ArrowRightLeft,move],
       ['删除模块',Trash2,()=>change(d=>{
         const list=locate(d,group.id);list.splice(list.findIndex(x=>x.id===group.id),1)
       }),'confirm',group.links.length?'包含 '+group.links.length+' 条链接，无法恢复':'']])
@@ -195,7 +197,7 @@ function Card({group,col}) {
   const dbl={add,settings}[data.prefs.doubleClick]
   return <article data-drop="group" data-dest={col} data-item={group.id}>
     <div className="card-head">
-      <Handle kind="group" item={group} onClick={()=>open('move',{item:group,kind:'group'})}/>
+      <Handle kind="group" item={group} onClick={move}/>
       <h2 title={group.name} onDoubleClick={dbl}>{group.name}</h2>
       <IconButton className="more" label={'模块菜单 · '+group.name} onClick={actions}><MoreHorizontal/></IconButton>
     </div>
