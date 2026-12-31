@@ -370,6 +370,23 @@ function Manager({type}) {
 
 export function LoginPage({configured,offline}) {
   const [problem,err]=useState(''),[busy,set]=useState(false),[show,reveal]=useState(false)
+  const page=useRef()
+  useLayoutEffect(()=>{
+    const node=page.current,viewport=window.visualViewport
+    // A software keyboard can resize the visual viewport without changing CSS vh.
+    function resize(){
+      const height=viewport&&viewport.scale===1?viewport.height:innerHeight
+      node.style.setProperty('--available',height+'px')
+      node.dataset.height=height<330?'short':height<460?'compact':'normal'
+    }
+    resize()
+    viewport?.addEventListener('resize',resize)
+    window.addEventListener('resize',resize)
+    return ()=>{
+      viewport?.removeEventListener('resize',resize)
+      window.removeEventListener('resize',resize)
+    }
+  },[])
   async function submit(e) {
     e.preventDefault()
     if(busy)return
@@ -379,11 +396,11 @@ export function LoginPage({configured,offline}) {
     catch(e){err(e.status?e.message:'登录未完成，请检查网络和浏览器 Cookie 设置。')}
     finally{set(false)}
   }
-  return <main className="login-page">
+  return <main className="login-page" ref={page}>
     <section className="login-panel">
       <h1 className="brand"><span>StarTab</span></h1>
       {configured&&!offline?<form className="form" onSubmit={submit}>
-        <Field label="用户名"><input name="username" required maxLength={64} autoFocus autoCapitalize="none"
+        <Field label="用户名"><input name="username" required maxLength={64} autoFocus={matchMedia('(pointer:fine)').matches} autoCapitalize="none"
           autoComplete="username" spellCheck="false" placeholder="输入用户名"/></Field>
         <Field label="密码"><div className="inline">
           <input name="password" required maxLength={256} type={show?'text':'password'} placeholder="输入密码" autoComplete="current-password"/>

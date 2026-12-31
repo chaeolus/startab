@@ -29,6 +29,8 @@ const remote={
   }
 }
 window.fetch=async(path,init)=>{
+  if(path==='/api/logout')return Response.json({ok:true})
+  if(path==='/api/login')return Response.json({error:'用户名或密码不正确'},{status:401})
   if(path==='/api/state'&&init.method==='PUT'){
     remote.data=JSON.parse(init.body).data
     return Response.json({revision:++remote.revision})
@@ -200,6 +202,20 @@ async function run(){
   await hit('button[aria-label="确认删除"]')
   await wait(()=>remote.data.boards[0].columns[0][0].links.length===0,'删除链接并保存')
   check(!$('.row')&&$('.card-links .empty')&&remote.data.inbox.length===1,'删除后显示空模块且保留收集箱')
+  await openMenu('退出登录')
+  await wait(()=>$('.login-page'),'返回登录页面')
+  const password=$('input[name=password]')
+  await hit('[aria-label="显示密码"]')
+  check(password.type==='text','显示密码')
+  await hit('[aria-label="隐藏密码"]')
+  check(password.type==='password','隐藏密码')
+  $('input[name=username]').value='example'
+  password.value='invalid'
+  await hit('.login-panel .btn')
+  await wait(()=>$('.login-panel .problem'),'登录错误反馈')
+  fits('.login-page')
+  const login=$('.login-panel .btn').getBoundingClientRect()
+  if(innerHeight>=270)check(login.bottom<=innerHeight&&login.height>=44,'短屏下登录按钮完整可见')
 }
 run().then(()=>{
   result.dataset.status='pass'
