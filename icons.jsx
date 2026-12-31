@@ -21,6 +21,10 @@ export const CopyIcon=line(<path d="M3 12H1.5V1.5H12V3M5 5h9.5v9.5H5zM7 7.6h5.5M
 export const DeleteIcon=line(<path d="M1.5 4h13M5.5 2.5q0-1.3 1.3-1.3h2.4q1.3 0 1.3 1.3M2.8 5.6v7.7q0 1.2 1.2 1.2h8q1.2 0 1.2-1.2V5.6M5.4 6.6v5M8 6.6v5m2.6-5v5"/>)
 export const EditIcon=line(<path d="M8 2H4Q1.5 2 1.5 4.5V12Q1.5 14.5 4 14.5h8q2.5 0 2.5-2.5V8M5 11V8.4l7.3-7.3 2.6 2.6L7.6 11z"/>)
 export const AddLinkIcon=line(<path d="M2.6 3q0-1.5 1.5-1.5h7.8q1.5 0 1.5 1.5v11.5L8 12l-5.4 2.5zM5.5 6.8h5M8 4.3v5"/>)
+export const QuestionIcon=line(<><circle cx="8" cy="8" r="7"/><path d="M5.9 6a2.1 2 0 1 1 3.3 1.6Q8 8.3 8 9.5M8 11.7v.1"/></>)
+export const ConfirmIcon=line(<path d="M.8 7.4 6 12.5 15.2 3.5"/>)
+export const CancelIcon=line(<path d="M2.4 2.4 13.6 13.6M13.6 2.4 2.4 13.6"/>)
+export const BackIcon=line(<path d="M4 1.7 1.5 4.2 4 6.7M1.8 4.2H9a5.1 5.1 0 1 1 0 10.2H4.5"/>)
 
 export function GripIcon(){
   return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">

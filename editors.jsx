@@ -1,14 +1,15 @@
 import { useState, useRef, useLayoutEffect } from 'react'
-import { EditIcon as SquarePen, DeleteIcon as Trash2, MoreIcon as MoreHorizontal, EnterIcon as CornerDownLeft } from './icons.jsx'
-import { Plus, Check, ArrowUp, ArrowDown, ChevronDown,
-  LoaderCircle, Download, Globe, Undo2, Eye, EyeOff } from 'lucide-react'
+import { EditIcon as SquarePen, DeleteIcon as Trash2, MoreIcon as MoreHorizontal,
+  EnterIcon as CornerDownLeft, ConfirmIcon, BackIcon } from './icons.jsx'
+import { Plus, ArrowUp, ArrowDown, ChevronDown,
+  LoaderCircle, Download, Globe, Eye, EyeOff } from 'lucide-react'
 import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
 } from './model.js'
 import { addEngines, engines, suggestions } from './catalog.js'
 import { iconPng } from './favicons.js'
 import { ImportDialog, ExportDialog, download } from './transfer.jsx'
-import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
-import { useUI, IconButton, Handle, SiteIcon, IconImage, Modal, Actions } from './ui.jsx'
+import { api, edit, login, load, snapshot, resolveConflict } from './store.js'
+import { useUI, IconButton, Handle, SiteIcon, IconImage, Modal, Actions, DeleteConfirm } from './ui.jsx'
 
 function Field({label,children}) {
   return <label className="field"><span>{label}</span>{children}</label>
@@ -41,6 +42,7 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
   const [url,setUrl]=useState(item?.url||initialUrl),[name,setName]=useState(item?.name||''),[note,setNote]=useState(item?.note||'')
   const [problem,setProblem]=useState(''),[busy,setBusy]=useState(false),[options,choose]=useState([])
   const [customIcon,setIcon]=useState(item?.customIcon)
+  const [preview,setPreview]=useState(item?.url)
   const [reading,setReading]=useState(false)
   const picker=useRef()
   async function selectIcon(e){
@@ -90,9 +92,15 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
       notify(item?'链接已更新':group==='inbox'?'已加入收集箱':'已添加链接')
     } catch(e){setProblem(fail(e))} finally {setBusy(false)}
   }
+  function leaveAddress(e){
+    if(quick)return
+    // Resolve a complete address on blur. Never look up partial hostnames while typing.
+    try{setPreview(normalize(url))}catch{setPreview(undefined)}
+    if(e.relatedTarget?.closest('.inline input'))lookup(true)
+  }
   const address=<input ref={input} required data-focus autoFocus={quick} placeholder={quick?'输入网址，快速收集...':'输入URL'}
-    aria-label="地址" value={url} onChange={e=>{setUrl(e.target.value);choose([]);setProblem('');if(!manual.current)setName('');last.current=''}}
-    onBlur={e=>{if(!quick&&e.relatedTarget?.closest('.inline input'))lookup(true)}} disabled={quick&&busy} maxLength={4096}/>
+    aria-label="地址" value={url} onChange={e=>{setUrl(e.target.value);setPreview(undefined);choose([]);setProblem('');if(!manual.current)setName('');last.current=''}}
+    onBlur={leaveAddress} disabled={quick&&busy} maxLength={4096}/>
   return <form className={quick?'quick':'form'} onSubmit={submit}>
     {quick?<div className="inline">{address}
       <IconButton label="添加链接到收集箱" onClick={()=>open('link',{group:'inbox',initialUrl:url})}><MoreHorizontal/></IconButton>
@@ -100,12 +108,15 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
     </div>:<div className="field">
       <span className="link-address">地址
         {item&&<span className="icon-picker">
-          {customIcon&&<><IconImage src={customIcon} alt="自选图标"/>
-            <button type="button" disabled={reading} onClick={()=>setIcon(undefined)}>恢复自动</button></>}
+          {customIcon&&<button type="button" disabled={reading} onClick={()=>setIcon(undefined)}>恢复自动</button>}
           <button type="button" disabled={reading} onClick={()=>picker.current.click()}>{customIcon?'更换图标':'选择本地图标'}</button>
           <input hidden ref={picker} type="file" accept=".ico,.svg,.png,.jpg,.jpeg,.webp" aria-label="图标文件" onChange={selectIcon}/>
         </span>}
-      </span>{address}
+      </span>
+      <div className="inline link-url">
+        {customIcon?<IconImage src={customIcon} alt="自选图标"/>:preview&&<SiteIcon item={{url:preview}}/>}
+        {address}
+      </div>
     </div>}
     {!quick&&<>
       <Field label="标题"><div className="inline">
@@ -113,7 +124,7 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
         {url&&<IconButton disabled={busy} label="自动获取标题" onClick={()=>lookup()}>{busy?<LoaderCircle className="spinner"/>:<MoreHorizontal/>}</IconButton>}
       </div></Field>
       {options.length>0&&<div className="choices">{options.map(t=><button key={t} type="button" onClick={()=>{manual.current=true;setName(t);choose([])}}>{t}</button>)}</div>}
-      <Field label="备注"><textarea value={note} rows={2} maxLength={100} disabled={busy} onChange={e=>setNote(e.target.value)} placeholder="输入备注"/><small>100字以内</small></Field>
+      <Field label="备注"><textarea value={note} rows={2} maxLength={100} onChange={e=>setNote(e.target.value)} placeholder="输入备注"/><small>100字以内</small></Field>
     </>}
     <Problem text={problem}/>
     {!quick&&<Actions label={reading?'处理图标中…':busy&&!name.trim()?'获取标题中…':'提交'} disabled={reading||busy&&!name.trim()}/>}
@@ -126,6 +137,7 @@ function Group({item,col=0}) {
   const [column,position]=useState(col)
   function submit(e) {
     e.preventDefault()
+    if(!name.trim())return
     if(change(d=>{
       if(item) groups(d).find(g=>g.id===item.id).name=name.trim()
       else d.boards.find(b=>b.id===active).columns[column].push({id:uid(),name:name.trim(),links:[]})
@@ -136,7 +148,7 @@ function Group({item,col=0}) {
     {!item&&<div className="field"><span>模块位置</span><div className="positions">
       {[0,1,2,3,4].map(i=><button type="button" key={i} aria-pressed={i===column} onClick={()=>position(i)}>列{i+1}</button>)}
     </div></div>}
-    <Actions label="提交"/>
+    <Actions label="提交" disabled={!!name&&!name.trim()}/>
   </form></Modal>
 }
 
@@ -167,25 +179,39 @@ function Move({kind,item}) {
 
 function Choice({label,options,value,onChange}){
   const [show,set]=useState(false)
-  const box=useRef(),trigger=useRef()
+  const box=useRef(),trigger=useRef(),list=useRef()
+  useLayoutEffect(()=>{
+    if(!show)return
+    const menu=list.current, bounds=box.current.closest('dialog').getBoundingClientRect()
+    const button=trigger.current.getBoundingClientRect()
+    const below=bounds.bottom-button.bottom-4,above=button.top-bounds.top-48
+    const flip=menu.offsetHeight>below&&above>below
+    menu.classList.toggle('above',flip)
+    menu.style.maxHeight=Math.max(42,flip?above:below)+'px'
+    menu.querySelector('[aria-selected=true]')?.focus({preventScroll:true})
+  },[show])
   function choose(v){onChange(v);set(false);trigger.current.focus()}
   function key(e){
+    if(e.key==='Escape'&&!show)return
     if(!['Escape','ArrowDown','ArrowUp','Home','End'].includes(e.key))return
     e.preventDefault();e.stopPropagation()
     if(e.key==='Escape'){set(false);trigger.current.focus();return}
-    const keys=Object.keys(options)
-    const i=keys.indexOf(value)
-    onChange(keys[e.key==='Home'?0:e.key==='End'?keys.length-1:(i+keys.length+(e.key==='ArrowUp'?-1:1))%keys.length])
+    if(!show){set(true);return}
+    const items=Array.from(list.current.children)
+    const i=items.indexOf(e.target)
+    items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+items.length+(e.key==='ArrowUp'?-1:1))%items.length].focus()
   }
   return <div className="select choice" ref={box} onKeyDown={key}
     onBlur={e=>{if(!box.current.contains(e.relatedTarget))set(false)}}>
     <span>{label}</span>
-    <button ref={trigger} type="button" aria-label={label} aria-expanded={show} aria-haspopup="listbox" onClick={()=>set(!show)}>
-      {options[value]}<ChevronDown size={16}/></button>
-    {show&&<div role="listbox" aria-label={label} className="choice-list">
-      {Object.entries(options).map(([key,title])=><button type="button" key={key} role="option"
-        aria-selected={key===value} onClick={()=>choose(key)}>{title}</button>)}
-    </div>}
+    <div className="choice-control">
+      <button ref={trigger} type="button" aria-label={label} aria-expanded={show} aria-haspopup="listbox" onClick={()=>set(!show)}>
+        {options[value]}<ChevronDown size={16}/></button>
+      {show&&<div ref={list} role="listbox" aria-label={label} className="choice-list">
+        {Object.entries(options).map(([key,title])=><button type="button" key={key} role="option" tabIndex={-1}
+          aria-selected={key===value} onClick={()=>choose(key)}>{title}</button>)}
+      </div>}
+    </div>
   </div>
 }
 
@@ -199,7 +225,7 @@ function Preferences() {
   },[prefs.theme,data.prefs.theme])
   const toggle=(k,label)=><Toggle label={label} checked={prefs[k]} set={v=>set({...changes,[k]:v})}/>
   const select=(k,label,options)=><Choice label={label} options={options} value={prefs[k]} onChange={v=>set({...changes,[k]:v})}/>
-  return <Modal title="偏好设置" wide>
+  return <Modal title="偏好设置">
     <form className="form preferences" onSubmit={e=>{e.preventDefault();if(!Object.keys(changes).length||change(d=>Object.assign(d.prefs,changes)))close()}}>
       <h3>外观样式</h3>
       {select('theme','主题',{light:'浅色',dark:'深色',system:'跟随系统'})}
@@ -216,6 +242,40 @@ function Preferences() {
       {toggle('focus','页面加载后自动聚焦搜索框')}
       <Actions/>
     </form></Modal>
+}
+
+function EngineChoices({options,choose,close}){
+  const ref=useRef()
+  useLayoutEffect(()=>{
+    const list=ref.current,anchor=list.parentElement
+    function position(){
+      // Keep the menu visible outside the scrollable manager list.
+      const r=anchor.getBoundingClientRect()
+      list.style.left=r.left+1+'px'
+      list.style.minWidth=r.width-2+'px'
+      const below=innerHeight-r.bottom-10,above=r.top-10
+      const flip=list.scrollHeight>below&&above>below
+      list.style.maxHeight=Math.max(48,flip?above:below)+'px'
+      list.style.top=(flip?r.top-list.offsetHeight-2:r.bottom+2)+'px'
+    }
+    position()
+    window.addEventListener('scroll',position,true)
+    window.addEventListener('resize',position)
+    return ()=>{
+      window.removeEventListener('scroll',position,true)
+      window.removeEventListener('resize',position)
+    }
+  },[])
+  return <div className="engine-choices" ref={ref} onKeyDown={e=>{
+    if(!['ArrowUp','ArrowDown','Escape'].includes(e.key))return
+    e.preventDefault();e.stopPropagation()
+    if(e.key==='Escape'){close();return}
+    const buttons=Array.from(ref.current.children)
+    buttons[(buttons.indexOf(e.target)+(e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus()
+  }}>
+    {options.map(e=><button key={e.url} type="button" onClick={()=>choose(e)}>
+      <SiteIcon item={e}/>{e.name}</button>)}
+  </div>
 }
 
 function Manager({type}) {
@@ -253,37 +313,48 @@ function Manager({type}) {
     change(d=>removeItem(d,type,id))
     del(null)
   }
-  const inline=editing&&<form ref={form} className="manager-edit" onSubmit={submit}>
-    <div className="edit-fields">
+  function dismissChoices(){
+    show(false)
+    form.current?.querySelector('button')?.focus()
+  }
+  const inline=editing&&<form ref={form} className={'manager-edit '+(boards?'panel-edit':'engine-edit')} onSubmit={submit}>
+    <div className="edit-fields" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))show(false)}}>
       <input data-focus required aria-label={noun+'名称'} value={editing.name} placeholder={boards?'输入面板名称...':'输入名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
-      {!boards&&<><IconButton label="选择常用搜索引擎" disabled={!available.length} onClick={()=>show(!more)}><MoreHorizontal/></IconButton>
-        <input required aria-label="搜索地址" value={editing.url} placeholder="输入地址... (用 %s 代替关键词)" maxLength={4096} onChange={e=>set({...editing,url:e.target.value})}/></>}
+      {!boards&&<IconButton label="选择常用搜索引擎" disabled={!available.length} aria-expanded={more}
+        onClick={()=>show(!more)} onKeyDown={e=>{
+          if(!more)return
+          if(e.key==='Escape'){e.preventDefault();dismissChoices()}
+          if(e.key==='ArrowDown'){e.preventDefault();form.current.querySelector('.engine-choices button')?.focus()}
+        }}><MoreHorizontal/></IconButton>}
+      {more&&<EngineChoices options={available} choose={e=>{set({...editing,...e});dismissChoices()}} close={dismissChoices}/>}
     </div>
-    <button type="submit" className="icon" aria-label="保存"><Check/></button>
-    <IconButton label="取消" onClick={()=>start(null)}><Undo2/></IconButton>
-    {more&&<div className="engine-choices">{available.map(e=><button key={e.url} type="button" onClick={()=>{set({...editing,...e});show(false)}}>
-      <SiteIcon item={e}/>{e.name}</button>)}</div>}
+    {!boards&&<div className="edit-fields engine-address">
+      <input required aria-label="搜索地址" value={editing.url} placeholder="输入地址... (用 %s 代替关键词)" maxLength={4096} onChange={e=>set({...editing,url:e.target.value})}/>
+    </div>}
+    <button type="submit" className="icon" aria-label="保存"><ConfirmIcon/></button>
+    <IconButton label="取消" onClick={()=>start(null)}><BackIcon/></IconButton>
     <Problem text={problem}/>
   </form>
-  return <Modal title={noun+'管理'} wide>
+  return <Modal title={noun+'管理'}>
     <div className="manager-list">
       {list.map((x,i)=><div key={x.id} data-drop={type} data-item={x.id} className="manager-row">
         <Handle item={x} kind={type}/>
         {x.id===editing?.id?inline:<>
         {!boards&&<SiteIcon item={x}/>}
-        <div className="item-text"><button title={boards?'切换面板':'选用此引擎'} onClick={()=>{
-          if(boards)switchBoard(x.id);else change(d=>{d.engine=x.id})
-          close()
-        }}>{x.name}</button>{boards&&x.id===current&&!data.prefs.remember&&<em>(默认)</em>}
+        <div className="item-text">
+          {boards?<span className="panel-name" title="双击编辑面板" onDoubleClick={()=>start({...x})}>{x.name}</span>:
+            <button title="选用此引擎" onClick={()=>{change(d=>{d.engine=x.id});close()}}>{x.name}</button>}
+          {boards&&x.id===current&&!data.prefs.remember&&<em>(默认)</em>}
           {!boards&&<small className="truncate">{x.url}</small>}</div>
-        {deleting===x.id?<div className="verify"><span>{boards?'确认删除面板及全部内容？':'确认删除？'}</span>
-          <IconButton label="确认删除" className="danger" onClick={()=>remove(x.id)}><Check/></IconButton>
-          <IconButton label="取消删除" onClick={()=>del(null)}><Undo2/></IconButton></div>:<div className="controls">
+        {deleting===x.id?<DeleteConfirm variant="manager" onConfirm={()=>remove(x.id)} onCancel={()=>del(null)}
+          hint={boards?'删除面板会清除其中的所有模块和数据，且无法恢复':undefined}/>:<div className="controls">
           <IconButton label="上移" disabled={!i} onClick={()=>change(d=>transfer(d[type],d[type],x.id,list[i-1].id))}><ArrowUp/></IconButton>
           <IconButton label="下移" disabled={i===list.length-1} onClick={()=>change(d=>transfer(d[type],d[type],x.id,list[i+2]?.id))}><ArrowDown/></IconButton>
           {boards&&!data.prefs.remember&&current!==x.id&&<button className="set-default" onClick={()=>change(d=>{d.home=x.id})}>设为默认</button>}
           <IconButton label={'编辑'+noun} onClick={()=>start({...x})}><SquarePen/></IconButton>
-          <IconButton label={'删除'+noun} onClick={()=>{start(null);del(x.id)}}><Trash2/></IconButton>
+          <IconButton label={'删除'+noun} disabled={boards&&(list.length===1||!data.prefs.remember&&current===x.id)}
+            title={boards&&list.length===1?'请至少保留 1 个面板':boards&&!data.prefs.remember&&current===x.id?'不能删除默认面板':'删除'+noun}
+            onClick={()=>{start(null);del(x.id)}}><Trash2/></IconButton>
         </div>}</>}
       </div>)}
     </div>
@@ -342,10 +413,10 @@ function Password() {
     } catch(e){err(fail(e))} finally{set(false)}
   }
   return <Modal title="修改密码">
-    <form className="form" onSubmit={submit}>
-      <Field label="当前密码"><input name="password" required data-focus type="password" placeholder="输入密码" autoComplete="current-password" maxLength={256}/></Field>
-        <Field label="新密码"><input name="next" required type="password" placeholder="至少 12 位" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
-        <Field label="确认新密码"><input name="repeat" required type="password" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
+    <form className="form password" onSubmit={submit}>
+      <Field label="旧密码"><input name="password" required data-focus type="password" placeholder="输入旧密码" autoComplete="current-password" maxLength={256}/></Field>
+      <Field label="新密码"><input name="next" required type="password" placeholder="输入新密码（至少 12 位）" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
+      <Field label="确认密码"><input name="repeat" required type="password" placeholder="再次输入新密码" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
       <Problem text={problem}/>
       <Actions label={busy?'请稍候…':'保存'} disabled={busy}/>
     </form>
@@ -381,7 +452,7 @@ export function Editor({modal}) {
   const {data}=useUI()
   switch(modal.type) {
     case 'group':return <Group {...modal}/>
-    case 'link':return <Modal title={modal.item?'编辑链接':modal.group==='inbox'?'添加链接到 收集箱':'添加链接到：'+groups(data).find(g=>g.id===modal.group)?.name}><LinkFields {...modal}/></Modal>
+    case 'link':return <Modal title={modal.item?'编辑链接':'添加链接到： '+(modal.group==='inbox'?'收集箱':groups(data).find(g=>g.id===modal.group)?.name)}><LinkFields {...modal}/></Modal>
     case 'move':return <Move {...modal}/>
     case 'prefs':return <Preferences/>
     case 'engines':

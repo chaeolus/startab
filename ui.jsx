@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { X, Check, ChevronRight, Globe } from 'lucide-react'
-import { GripIcon } from './icons.jsx'
+import { GripIcon, QuestionIcon, ConfirmIcon, CancelIcon, BackIcon } from './icons.jsx'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { api, switchBoard, snapshot } from './store.js'
 import { resolveIcon, iconPng, monochromeIcon } from './favicons.js'
@@ -135,14 +135,34 @@ export function SiteIcon({item}) {
   return <Favicon key={src+':'+data.prefs.icons} src={src} backup={data.prefs.icons}/>
 }
 
+export function DeleteConfirm({variant,onConfirm,onCancel,hint}){
+  const manager=variant==='manager'
+  const Cancel=manager?BackIcon:CancelIcon
+  return <div className={'delete-confirm '+variant} role="group" aria-label="确认删除">
+    <span>{variant==='menu'&&<QuestionIcon/>}确认删除{manager?'?':variant==='inbox'?'？':''}</span>
+    <div className="delete-actions">
+      <button type="button" aria-label="确认删除" title={hint} aria-description={hint} onClick={onConfirm}><ConfirmIcon/></button>
+      <button type="button" aria-label="取消删除" onClick={onCancel}><Cancel/></button>
+    </div>
+  </div>
+}
+
 export function Popup({popup,dismiss}) {
   const ref=useRef()
   const [confirm,ask]=useState(null)
   useLayoutEffect(()=>{
     const el=ref.current
     const {left,right,top,bottom}=popup.rect
-    el.style.left=Math.max(8,Math.min(innerWidth-el.offsetWidth-8,popup.start?left:right-el.offsetWidth))+'px'
-    el.style.top=Math.max(8,bottom+2+el.offsetHeight<innerHeight?bottom+2:top-2-el.offsetHeight)+'px'
+    const width=el.offsetWidth,height=el.offsetHeight
+    const side=popup.anchor.closest('.row')&&(right+width+10<=innerWidth||left>=width+10)
+    let x=popup.start?left:right-width
+    let y=bottom+2+height<=innerHeight-8?bottom+2:top-2-height
+    if(side){
+      x=right+width+10<=innerWidth?right+2:left-width-2
+      y=top-3
+    }
+    el.style.left=Math.max(8,Math.min(innerWidth-width-8,x))+'px'
+    el.style.top=Math.max(8,Math.min(innerHeight-height-8,y))+'px'
     popup.anchor.dataset.open='true'
     const outside=e=>{ if(!el.contains(e.target)&&!popup.anchor.contains(e.target)) dismiss() }
     const key=e=>{
@@ -168,16 +188,14 @@ export function Popup({popup,dismiss}) {
     }
   },[popup,confirm])
   return <div className={'popup '+(popup.start?'context':'')} ref={ref} role="menu">{popup.items.filter(Boolean).map(([name,Icon,run,flag,hint],i)=>
-    name==='-'?<hr key={i}/>:confirm===i?<div key={i} className="popup-confirm">
-      <span>确认删除</span><IconButton label="确认删除" onClick={()=>{dismiss();run()}}><Check/></IconButton>
-      <IconButton label="取消删除" onClick={()=>ask(null)}><X/></IconButton>
-      {hint&&<small>{hint}</small>}</div>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
+    name==='-'?<hr key={i}/>:confirm===i?<DeleteConfirm key={i} variant="menu" hint={hint}
+      onConfirm={()=>{dismiss();run()}} onCancel={()=>ask(null)}/>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
       if(flag==='confirm')return ask(i)
       dismiss();run()
     }}>{Icon && <Icon size={16}/>}<span>{name}</span>{flag===true?<Check size={15}/>:flag==='more'?<ChevronRight size={14}/>:null}</button>)}</div>
 }
 
-export function Modal({title,children,wide=false}) {
+export function Modal({title,children}) {
   const {close}=useUI()
   const ref=useRef()
   useLayoutEffect(()=>{
@@ -186,7 +204,7 @@ export function Modal({title,children,wide=false}) {
     d.querySelector('[data-focus]')?.focus()
     return ()=>d.close()
   },[])
-  return <dialog className={wide?'wide':''} aria-label={title} ref={ref} onCancel={e=>{e.preventDefault();close()}}
+  return <dialog aria-label={title} ref={ref} onCancel={e=>{e.preventDefault();close()}}
     onClick={e=>{if(e.target===ref.current) {
       const r=e.target.getBoundingClientRect()
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) close()
@@ -264,7 +282,7 @@ function modulePreview(source) {
   return {place,clear}
 }
 
-function drag(event,kind,item,change,notify) {
+function drag(event,kind,item,change,notify,dragged) {
   if (event.button!==0 || !event.isPrimary) return
   event.preventDefault()
   const startX=event.clientX,startY=event.clientY
@@ -322,6 +340,7 @@ function drag(event,kind,item,change,notify) {
     if(inbox && e.clientX<startX-32)inbox.dataset.dragOut=''
     if(!moving){
       moving=true
+      dragged.current=true
       ghost=dragCopy(source,'ghost')
       ghost.style.width=rect.width+'px'
       ghost.style.height=rect.height+'px'
@@ -371,6 +390,8 @@ function drag(event,kind,item,change,notify) {
 
 export function Handle({kind,item,onClick}) {
   const {change,notify}=useUI()
-  return <IconButton label={'拖动排序 · '+item.name} className="handle" onPointerDown={e=>drag(e,kind,item,change,notify)}
-    onClick={e=>{if(!e.detail)onClick?.()}}><GripIcon/></IconButton>
+  const dragged=useRef(false)
+  return <IconButton label={'拖动排序 · '+item.name} className="handle" title={onClick?'点击移动到其他位置，拖动排序':'拖动排序'}
+    onPointerDown={e=>{dragged.current=false;drag(e,kind,item,change,notify,dragged)}}
+    onClick={e=>{if(!e.detail||!dragged.current)onClick?.()}}><GripIcon/></IconButton>
 }

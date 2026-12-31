@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  LogOut, CloudCheck, CloudOff, LoaderCircle, ArrowRightLeft, X, Plus, Upload, Check
+  LogOut, CloudCheck, CloudOff, LoaderCircle, ArrowRightLeft, X, Plus, Upload
 } from 'lucide-react'
 import { EnterIcon as CornerDownLeft, InboxIcon as Archive, MenuIcon as Menu, MoreIcon as MoreHorizontal,
   FindIcon as Search, PreferencesIcon as UserRoundCog, PanelIcon as LayoutGrid, PasswordIcon as LockKeyhole,
@@ -9,7 +9,7 @@ import { EnterIcon as CornerDownLeft, InboxIcon as Archive, MenuIcon as Menu, Mo
   AddLinkIcon as BookmarkPlus, EditIcon as SquarePen, DeleteIcon as Trash2, CopyIcon as Copy, AddModuleIcon } from './icons.jsx'
 import { groups, findLink, locate, preferences } from './model.js'
 import { subscribe, snapshot, load, edit, switchBoard, logout, save, refresh } from './store.js'
-import { UI, useUI, Handle, IconButton, SiteIcon, Popup } from './ui.jsx'
+import { UI, useUI, Handle, IconButton, SiteIcon, Popup, DeleteConfirm } from './ui.jsx'
 import { Editor, LinkFields, LoginPage } from './editors.jsx'
 import { EmptyBoard } from './library.jsx'
 import './app.css'
@@ -22,14 +22,18 @@ function SearchBox() {
   const [engines,setEngines]=useState(false)
   const input=useRef(), box=useRef()
   const needle=q.trim().toLowerCase()
-  const matches=needle && !engines ? [...groups(data).flatMap(g=>g.links),...data.inbox].filter(l=>
+  const matches=needle && !(show&&engines) ? [...groups(data).flatMap(g=>g.links),...data.inbox].filter(l=>
     [l.name,l.note,l.url].some(v=>v.toLowerCase().includes(needle))).slice(0,6) : []
+  function dismiss(){setShow(false);setEngines(false);setIndex(-1)}
+  useEffect(()=>{
+    if(show&&index>=0)box.current.querySelector('.searchlist .hover')?.scrollIntoView({block:'nearest'})
+  },[show,index])
   useEffect(()=>{
     if(data.prefs.focus && innerWidth>700) input.current.focus()
-    function outside(e){if(!box.current.contains(e.target))setShow(false)}
+    function outside(e){if(!box.current.contains(e.target))dismiss()}
     function shortcut(e){
       if(e.key==='/' && !e.metaKey&&!e.ctrlKey && !e.target.closest('input,textarea,dialog,select')&&!document.querySelector('dialog')){
-        e.preventDefault();input.current.focus();input.current.select();setShow(false)
+        e.preventDefault();input.current.focus();input.current.select();dismiss()
       }
     }
     document.addEventListener('pointerdown',outside)
@@ -38,13 +42,13 @@ function SearchBox() {
   },[])
   function select(e) {
     change(d=>{d.engine=e.id})
-    setShow(false);input.current.focus()
+    dismiss();input.current.focus()
   }
   function visit(url,blank){
     if(box.current.contains(document.activeElement))document.activeElement.blur()
     if(blank) window.open(url,'_blank','noopener,noreferrer')
     else location.assign(url)
-    setShow(false);setQ('');setIndex(-1)
+    dismiss();setQ('')
   }
   function search(e) {
     e.preventDefault()
@@ -57,13 +61,15 @@ function SearchBox() {
       else open('engines')
       return
     }
-    input.current.focus();setEngines(true);setShow(true)
+    input.current.focus();setEngines(true);setIndex(-1);setShow(true)
   }
   return <div className="searchbox" ref={box}>
     <form className="searchbar" onSubmit={search}>
-      <IconButton label={engine?'切换搜索引擎 · '+engine.name:'添加搜索引擎'} onClick={()=>{
+      <IconButton label={engine?'切换搜索引擎 · '+engine.name:'添加搜索引擎'} aria-expanded={show&&engines} onClick={()=>{
         if(!engine)return open('engines')
-        setEngines(true);setShow(!show||!engines);setIndex(-1);input.current.focus()
+        if(show&&engines)dismiss()
+        else {setEngines(true);setShow(true);setIndex(-1)}
+        input.current.focus()
       }}>
         {engine?<SiteIcon item={engine}/>:<Search/>}
       </IconButton>
@@ -73,18 +79,21 @@ function SearchBox() {
         onKeyDown={e=>{
           if(e.nativeEvent.isComposing)return
           const size=(engines||!needle?data.engines.length:matches.length)+1
-          if(e.key==='Escape'||e.key==='Tab'){setShow(false);setIndex(-1)}
+          if(e.key==='Escape'||e.key==='Tab'){
+            if(e.key==='Escape'&&show)e.stopPropagation()
+            dismiss()
+          }
           if(['ArrowDown','ArrowUp'].includes(e.key)){
             e.preventDefault();if(!needle)setEngines(true);setShow(true);setIndex((index+1+(e.key==='ArrowDown'?1:-1)+size)%size-1)
           }
         }}/>
-      {q&&<IconButton label="清空" onClick={()=>{setQ('');setShow(false);setIndex(-1);input.current.focus()}}><X size={16}/></IconButton>}
+      {q&&<IconButton label="清空" onClick={()=>{setQ('');dismiss();input.current.focus()}}><X size={16}/></IconButton>}
       <button aria-label="搜索" className="icon" type="submit"><CornerDownLeft size={16}/></button>
     </form>
     {show&&((engines&&engine)||matches.length>0)&&<div className={'searchlist '+(engines?'engines':'')}>
       {matches.length>0&&<section>{matches.map((l,i)=><button key={l.id} className={index===i?'hover':''}
         onClick={()=>visit(l.url,data.prefs.newWindow)}><SiteIcon item={l}/><b>{l.name}</b><small>{new URL(l.url).hostname}</small></button>)}</section>}
-      {engines&&<div>{data.engines.map((en,i)=><button key={en.id} title={en.url} onClick={()=>select(en)}
+      {engines&&<div>{data.engines.map((en,i)=><button key={en.id} title={en.url} aria-current={engine===en} onClick={()=>select(en)}
         className={(index===i+matches.length?'hover ':'')+(engine===en?'current':'')}><SiteIcon item={en}/>{en.name}</button>)}
       </div>}
     </div>}
@@ -150,8 +159,8 @@ function LinkRow({item,group}) {
   function actions(e) {
     menu(e,[['编辑链接',SquarePen,modify],
       ['复制网址',Copy,async()=>{try{await navigator.clipboard.writeText(item.url);notify('网址已复制')}catch{notify('浏览器未允许复制')}}],
-      ['移动到',ArrowRightLeft,()=>open('move',{item,kind:'link'})],
-      ['-'],['删除链接',Trash2,remove,'confirm']])
+      matchMedia('(pointer:coarse)').matches&&['移动到',ArrowRightLeft,()=>open('move',{item,kind:'link'})],
+      ['删除链接',Trash2,remove,'confirm']])
   }
   return <div className={'row'+(inbox?' collected':'')} data-drop="link" data-dest={group} data-item={item.id}>
     <Handle item={item} kind="link" onClick={()=>open('move',{item,kind:'link'})}/>
@@ -164,12 +173,10 @@ function LinkRow({item,group}) {
       </span>
     </a>
     {inbox?<div className={'inbox-tools'+(confirm?' confirming':'')}>
-      {confirm?<><span>确认删除</span>
-        <IconButton label="确认删除" onClick={remove}><Check/></IconButton>
-        <IconButton label="取消删除" onClick={()=>ask(false)}><X/></IconButton></>:<>
+      {confirm?<DeleteConfirm variant="inbox" onConfirm={remove} onCancel={()=>ask(false)}/>:<>
         <IconButton label="编辑链接" onClick={modify}><SquarePen size={12}/>编辑</IconButton>
         <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2 size={12}/>删除</IconButton>
-        <IconButton label="移动到" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft size={12}/>移动</IconButton></>}
+        <IconButton label="移动到" className="touch-move" onClick={()=>open('move',{item,kind:'link'})}><ArrowRightLeft size={12}/>移动</IconButton></>}
     </div>:<IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>}
   </div>
 }
@@ -180,8 +187,8 @@ function Card({group,col}) {
   const settings=()=>open('group',{item:group})
   function actions(e){
     menu(e,[['添加链接',BookmarkPlus,add],['-'],['模块设置',SquarePen,settings],
-      ['移动到',ArrowRightLeft,()=>open('move',{item:group,kind:'group'})],
-      ['-'],['删除模块',Trash2,()=>change(d=>{
+      matchMedia('(pointer:coarse)').matches&&['移动到',ArrowRightLeft,()=>open('move',{item:group,kind:'group'})],
+      ['删除模块',Trash2,()=>change(d=>{
         const list=locate(d,group.id);list.splice(list.findIndex(x=>x.id===group.id),1)
       }),'confirm',group.links.length?'包含 '+group.links.length+' 条链接，无法恢复':'']])
   }

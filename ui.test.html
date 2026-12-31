@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src data:">
+<title>StarTab 界面回归</title>
+<link rel="stylesheet" href="./dist/app.css">
+<style>
+  *{transition:none!important}
+  #result{position:fixed;bottom:0;left:0;z-index:500;background:#fff;color:#222;padding:8px}
+</style>
+<div id="root"></div>
+<output id="result">正在检查…</output>
+<script>
+// Standalone fixture, outside dist. All reads and writes are confined to this page.
+const remote={
+  signedIn:true,revision:1,
+  data:{
+    schema:1,home:'b1',last:'b1',engine:'e',prefs:{theme:'light',icons:false,remember:false},
+    boards:[
+      {id:'b1',name:'常用',columns:[[{id:'g',name:'工作',links:[
+        {id:'l',name:'示例书签',url:'https://links.example/',note:''}
+      ]}],[],[],[],[]]},
+      {id:'b2',name:'阅读',columns:[[],[],[],[],[]]}
+    ],
+    engines:[{id:'e',name:'站内搜索',url:'https://search.example/?q=%s'},
+      {id:'e2',name:'网页搜索',url:'https://web.example/?q=%s'}],
+    inbox:[{id:'i',name:'示例收藏',url:'https://inbox.example/',note:''}]
+  }
+}
+window.fetch=async(path,init)=>{
+  if(path==='/api/state'&&init.method==='PUT'){
+    remote.data=JSON.parse(init.body).data
+    return Response.json({revision:++remote.revision})
+  }
+  if(path.startsWith('/api/state'))return Response.json(remote)
+  if(path==='/api/exports')return Response.json({rows:[]})
+  return Response.json({},{status:404})
+}
+</script>
+<script src="./dist/app.js"></script>
+<script>
+const $=selector=>document.querySelector(selector)
+const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+const result=$('#result')
+let count=0
+function check(ok,label){
+  if(!ok)throw Error(label)
+  count++
+}
+async function wait(test,label){
+  const start=performance.now()
+  while(!test()){
+    if(performance.now()-start>3000)throw Error(label)
+    await frame()
+  }
+}
+async function hit(selector){
+  const node=typeof selector==='string'?$(selector):selector
+  if(!node||node.disabled)throw Error('无法点击 '+selector)
+  node.click()
+  await frame()
+}
+const menuItem=name=>hit([...document.querySelectorAll('.popup>button')].find(b=>b.innerText===name))
+async function openMenu(name){
+  await hit('nav [aria-label="菜单"]')
+  await menuItem(name)
+}
+function fits(selector){
+  const el=$(selector),rect=el.getBoundingClientRect()
+  check(rect.left>=0&&rect.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1,selector+' 横向越界')
+}
+const closeModal=()=>hit('dialog .dismiss')
+const key=(node,key)=>node.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
+async function confirmStyle(kind,h){
+  const el=$('.delete-confirm')
+  check(el?.classList.contains(kind)&&el.offsetHeight===h,kind+' 确认区布局')
+  check(el.querySelectorAll('button').length===2,kind+' 确认与取消按钮')
+  fits(kind==='menu'?'.popup':'.delete-confirm')
+  await hit('[aria-label="取消删除"]')
+  check(!$('.delete-confirm'),kind+' 取消后复原')
+}
+async function run(){
+  await wait(()=>$('article'),'未加载测试工作区')
+  const desktop=innerWidth>680&&innerHeight>=640
+  for(const [selector,label] of [['.row .more','删除链接'],['.card-head .more','删除模块']]){
+    await hit(selector)
+    const before=$('.popup').offsetHeight
+    await menuItem(label)
+    check($('.popup').offsetHeight===before+30,label+' 展开高度')
+    await confirmStyle('menu',62)
+    check($('.popup')?.offsetHeight===before,label+' 取消时保留菜单')
+    key(document,'Escape')
+    await frame()
+    check(!$('.popup'),'Esc 关闭菜单')
+  }
+  const width=$('main').offsetWidth
+  await hit('[aria-label="收集箱"]')
+  check($('main').offsetWidth===width,'侧栏不压缩首页')
+  await hit('aside [aria-label="删除链接"]')
+  await confirmStyle('inbox',20)
+  await hit('[aria-label="收起收集箱"]')
+  for(const [menu,name] of [['面板管理','面板'],['搜索引擎','搜索引擎']]){
+    await openMenu(menu)
+    const selector='.manager-row:last-child [aria-label="删除'+name+'"]'
+    if(name==='面板')check($('.manager-row [aria-label="删除面板"]').disabled,'固定默认面板禁止删除')
+    await hit(selector)
+    await confirmStyle('manager',40)
+    await hit('.manager-foot .add')
+    fits('dialog')
+    check($('.manager-edit input')===document.activeElement,name+' 名称自动聚焦')
+    if(name==='搜索引擎'){
+      await hit('[aria-label="选择常用搜索引擎"]')
+      fits('.engine-choices')
+      check($('.engine-choices button').offsetHeight===32,'搜索模板行高')
+      const duck=[...document.querySelectorAll('.engine-choices button')].find(b=>b.innerText==='DuckDuckGo')
+      check(duck,'包含 DuckDuckGo')
+      await hit(duck)
+      check(!$('.engine-choices')&&$('.engine-address input').value.includes('%s'),'选择模板并填写地址')
+    }
+    await hit('.manager-edit [aria-label="取消"]')
+    await closeModal()
+  }
+  await hit('.new-module')
+  await hit('.positions button:last-child')
+  check($('.positions button:last-child').ariaPressed==='true','选择第五列')
+  if(desktop)check($('dialog').offsetHeight===353,'添加模块高度')
+  await closeModal()
+  await hit('.row .more')
+  await menuItem('编辑链接')
+  check(!!$('.link-url .siteicon'),'编辑时显示图标')
+  if(desktop)check($('dialog').offsetHeight===491,'链接表单高度')
+  await closeModal()
+  for(const menu of ['数据导入','数据导出','修改密码']){
+    await openMenu(menu)
+    fits('dialog')
+    if(menu==='数据导出'){
+      await hit('input[type=radio]:not(:checked)')
+      check($('.radio+.radio input').checked,'切换备份格式')
+    }
+    if(menu==='修改密码'&&desktop)check($('dialog').offsetHeight===385,'修改密码高度')
+    await closeModal()
+  }
+  await openMenu('偏好设置')
+  for(const button of document.querySelectorAll('.choice-control>button')){
+    button.scrollIntoView({block:'center'})
+    await hit(button)
+    check($('.choice-list button').offsetHeight===32,'下拉选项行高')
+    const r=$('.choice-list').getBoundingClientRect(),d=$('dialog').getBoundingClientRect()
+    check(r.top>=d.top&&r.bottom<=d.bottom+1,button.ariaLabel+' 下拉菜单不被裁切')
+    key(document.activeElement,'Escape')
+    await frame()
+    check(!$('[role=listbox]')&&$('dialog'),'Esc 只关闭下拉菜单')
+  }
+  await hit('[aria-label="主题"]')
+  await hit('[role=option]:nth-child(2)')
+  check(document.documentElement.dataset.theme==='dark','预览深色主题')
+  await hit('.preferences .actions .btn:not(.primary)')
+  check(document.documentElement.dataset.theme==='light','取消恢复主题')
+  check(remote.revision===1,'取消操作不得写入')
+  await hit('.searchbar button:first-child')
+  key($('.searchbar input'),'ArrowUp')
+  await frame()
+  await hit('.searchbar [type=submit]')
+  check(!$('.searchlist')&&$('.searchbar input').placeholder.includes('网页搜索'),'键盘切换引擎')
+  await hit('.row .more')
+  await menuItem('删除链接')
+  await hit('button[aria-label="确认删除"]')
+  await wait(()=>remote.data.boards[0].columns[0][0].links.length===0,'删除链接并保存')
+  check(!$('.row')&&$('.card-links .empty')&&remote.data.inbox.length===1,'删除后显示空模块且保留收集箱')
+}
+run().then(()=>{
+  result.dataset.status='pass'
+  result.textContent=count+' 项检查通过'
+}).catch(error=>{
+  result.dataset.status='fail'
+  result.textContent=error.message
+  document.querySelector('dialog')?.prepend(result)
+  console.error(error)
+})
+</script>
+</html>

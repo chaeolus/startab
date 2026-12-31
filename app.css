@@ -75,20 +75,23 @@ nav i {position:absolute;top:4px;right:3px;border-radius:50%;background:var(--ac
 .sync span {font-size:13px;white-space:nowrap}
 .searchbox {position:relative;min-width:0}
 .searchbar {height:46px;padding:0 8px;display:flex;align-items:center;background:#8289921f;border-radius:24px;transition:.2s;border:1px solid transparent}
-.searchbar:has(input:focus-visible:not(:placeholder-shown)),.searchbar:has(input:focus):hover,.searchbox:has(.searchlist) .searchbar {background:var(--bg);border-color:#2463eb;box-shadow:0 0 0 2px #2463eb4d}
-.searchbar .icon {border-radius:18px;padding-inline:7px;width:auto;min-width:30px}
+.searchbar:has(input:focus-visible:not(:placeholder-shown)),.searchbar:has(input:focus):hover,.searchbox:has(.searchlist:not(.engines)) .searchbar {background:var(--bg);border-color:#2463eb;box-shadow:0 0 0 2px #2463eb4d}
+.searchbar .icon {border-radius:50%;padding:4px;width:24px;height:24px}
 .searchbar .icon:first-child{color:var(--accent)}
-.searchbar input {outline:0;width:0;flex:1;height:100%;font-size:16px;padding:10px 8px 10px 2px}
+.searchbar input {outline:0;width:0;flex:1;height:100%;font-size:16px;padding:10px 8px}
 .searchbar input::placeholder{color:color-mix(in srgb,var(--ink) 34%,transparent)}
 ::placeholder {color:var(--faint)}
 .popup,.searchlist {position:fixed;z-index:40;background:var(--paper);box-shadow:0 3px 12px #0002;border:1px solid #8885;padding:4px;border-radius:4px;min-width:155px;max-height:85dvh;overflow:auto;font-size:14px}
-.popup{border:0;box-shadow:0 0 0 1px #8884,0 2px 6px #0002}
-.popup.context{min-width:102px}
-.popup hr {margin-inline:0;background:#9993}
-.popup button,.searchlist button,.choices button {display:flex;gap:8px;align-items:center;width:100%;padding:6px 8px;line-height:20px;text-align:left;border-radius:2px}
-.popup button svg{width:14px;height:14px}
-.popup button span{flex:1}
-.popup button:hover,.searchlist button:hover,.searchlist .hover {background:var(--hover)}
+.popup,.searchlist.engines,.choice-list{min-width:157px;border:1px solid transparent;outline:1px solid light-dark(#0004,#fff3);outline-offset:-1px;
+  color:light-dark(#1f2937,var(--ink));box-shadow:0 6px 8px -4px #0000003d,0 12px 48px -6px #0000002e,0 1px 3px #0001}
+.popup.context{min-width:104px}
+.popup hr {margin-inline:0;border:0;background:#9993;height:1px}
+.popup>button,.searchlist button,.choices button {display:flex;gap:8px;align-items:center;width:100%;padding:6px 8px;line-height:20px;text-align:left;border-radius:2px}
+.popup>button svg{width:14px;height:14px}
+.popup>button span{flex:1}
+.popup>button {transition:color .1s,background-color .1s}
+.popup>button:is(:hover,:focus-visible){background:light-dark(#00003310,var(--hover))}
+.searchlist button:hover,.searchlist .hover {background:var(--hover)}
 hr {border:0;border-top:1px solid var(--rule);margin:4px}
 .searchlist {position:absolute;top:48px;left:0;right:0;max-height:70dvh}
 .searchlist.engines {right:auto;top:34px;left:-1px;min-width:88px;max-width:100%;padding:2px}
@@ -161,15 +164,16 @@ article:is(:hover,:focus-within,:has([data-open])) .card-head .icon,
 [data-moving] :is(.row,article) {cursor:grabbing}
 [data-moving=group] .column[data-over]{background:#858ba410}
 [data-moving=group] .column[data-over] .new-module,[data-drag-source]{display:none}
-[data-dragging]{opacity:.65}
+[data-dragging]{opacity:.5}
+.manager-row[data-dragging]{outline:1px dashed #828992;outline-offset:-1px}
 .drag-slot,.ghost {pointer-events:none}
-.drag-slot {opacity:.5;outline:1px dashed #828992}
+.drag-slot {opacity:.5;outline:1px dashed #828992;outline-offset:2px}
 .ghost {position:fixed;z-index:200;top:0;left:0;opacity:.8;overflow:hidden;background:var(--bg);outline:1px solid #5577ddcc;box-shadow:0 0 0 3px #485fc733,0 6px 24px -2px #162d954d}
 [data-moving] .ghost .card-head .icon{visibility:visible;opacity:1}
 
 aside {position:fixed;right:12px;top:12px;bottom:12px;width:min(414px,100vw - 24px);background:var(--paper);box-shadow:var(--float);outline:1px solid var(--rule);border-radius:6px;display:flex;flex-direction:column;z-index:21}
 aside[data-drag-out] {visibility:hidden}
-.side-top,.modal-top,.toggle,.select,.verify {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.side-top,.modal-top,.toggle,.select {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .side-top {height:29px;padding:0 8px;flex:none;gap:8px;border-bottom:1px solid var(--rule)}
 .side-top h2 {font-size:14px;font-weight:500;display:flex;gap:4px;align-items:center;margin-right:auto}
 .side-top .icon,.quick .icon {width:22px;min-height:22px;font-size:13px;height:22px}
@@ -183,8 +187,8 @@ aside[data-drag-out] {visibility:hidden}
 .zero {font-size:13px;color:var(--faint);text-align:center;margin:80px 0 20px}
 .zero p {font-size:15px;margin:12px 0 5px;color:var(--dim)}
 .scrim {display:none}
-dialog {width:400px;max-width:94vw;max-height:90dvh;border:0;border-radius:4px;box-shadow:0 1px 2px #0001,0 2px 4px #0001,0 4px 8px #0001,0 8px 16px #0001,0 16px 32px #0001,0 32px 64px #0001;background:var(--paper);color:light-dark(#374151,#cdcfd1);padding:0;font-size:14px;overflow:auto}
-dialog.wide {margin: min(68px,7vh) auto 0;max-height:90dvh}
+dialog {width:400px;max-width:94vw;border:0;border-radius:4px;box-shadow:0 1px 2px #0001,0 2px 4px #0001,0 4px 8px #0001,0 8px 16px #0001,0 16px 32px #0001,0 32px 64px #0001;background:var(--paper);color:light-dark(#374151,#cdcfd1);padding:0;font-size:14px;overflow:auto;
+  --dialog-top:min(68px,8dvh);margin:var(--dialog-top) auto 0;max-height:calc(100dvh - var(--dialog-top) - 12px)}
 dialog:has(textarea){width:480px}
 dialog[aria-label=面板管理]{width:420px}
 dialog[aria-label=搜索引擎管理]{width:640px}
@@ -196,17 +200,19 @@ body:has(dialog[open]) {overflow:hidden}
 .form,.manager-foot {display:flex;flex-direction:column;gap:20px;padding:20px}
 .form p,.hint {overflow-wrap:anywhere}
 .field {display:flex;flex-direction:column;gap:4px}
-.field>span {font-weight:650;line-height:20px}
+.field>span {font-weight:600;line-height:20px}
 .field small {line-height:24px;color:var(--faint)}
+.field ::placeholder{color:color-mix(in srgb,var(--ink) 32%,transparent)}
 .form input:not([type=checkbox]),select,textarea,.inline,.quick input {border:1px solid var(--control);background:var(--paper);border-radius:4px;box-shadow:var(--inner);min-height:42px;padding:8px;font-size:16px;line-height:24px;outline:0}
-textarea {resize:vertical;height:66px}
+textarea {resize:none;height:66px}
 .form input:not([type=checkbox]):focus,textarea:focus,select:focus,.inline:focus-within{border-color:#2463eb;box-shadow:0 0 0 2px #2463eb4d,var(--inner)}
 .inline {width:100%;gap:2px;padding:0 4px 0 0}
 .form .inline input:not([type=checkbox]),.quick .inline input {width:0;flex:1;border:0;background:none;min-height:40px;padding:8px;box-shadow:none}
 .inline .icon {font-size:15px}
+.link-url .siteicon{margin-left:8px}
 .choices {max-height:120px;overflow:auto;font-size:13px;overflow-wrap:anywhere}
 .actions {flex-direction:column-reverse;align-items:stretch;gap:12px}
-.actions .btn,.manager-end .btn {min-width:83px;min-height:42px;line-height:24px;border-radius:4px;padding:8px 24px;font-size:16px;font-weight:500;border-color:transparent}
+.actions .btn,.manager-end .btn {min-width:83px;min-height:42px;line-height:24px;border-radius:4px;padding:8px 24px;font-size:16px;font-weight:400;border-color:transparent}
 .actions .btn:not(.primary,.red),.manager-end .btn {background:light-dark(#f3f4f6,#323539);color:light-dark(#4b5563,#d1d5db)}
 .actions .btn:hover,.manager-end .btn:hover {filter:brightness(.95)}
 .positions{display:flex;padding:4px;gap:4px;border:1px solid var(--rule);border-radius:4px;background:var(--hover)}
@@ -221,22 +227,27 @@ textarea {resize:vertical;height:66px}
 .preferences h3:not(:first-child) {border-top:1px solid var(--rule);padding-top:16px;margin-bottom:8px}
 .preferences label {margin-inline:-8px;padding:8px;border-radius:4px;font-size:14px;font-weight:600}
 .preferences label:hover,.manager-row:hover {background:var(--head)}
-.preferences .actions {margin-top:14px;border-top:1px solid var(--rule);padding-top:20px;flex-direction:row;justify-content:end}
+.preferences .actions,.password .actions {flex-direction:row;justify-content:end}
+.preferences .actions {margin-top:12px;border-top:1px solid var(--rule);padding-top:20px}
 .select select {height:34px;min-height:34px;color:var(--dim);font-weight:400;padding:4px 16px 4px 8px;max-width:55%;field-sizing:content}
 .manager-list {max-height:55dvh;overflow:auto;padding:20px 20px 0}
-.manager-row {display:flex;align-items:center;gap:8px;min-height:47px;padding:6px 5px;flex-wrap:wrap}
+.manager-row {display:flex;align-items:center;gap:6px;min-height:45px;padding:2px 2px 2px 6px;border-radius:4px}
+.manager-row+.manager-row {margin-top:2px}
+.manager-row:has(.manager-edit){gap:4px}
+.manager-row .controls {gap:2px;padding:6px 4px 6px 0}
+.manager-row .controls .icon{border-radius:50%}
 .manager-row .icon {width:28px;height:28px}
 .manager-row .handle{width:16px;height:24px}
 .manager-row .icon svg {height:16px;width:16px}
 .item-text {flex:1;min-width:0;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:8px}
-.item-text button {font-size:16px;color:light-dark(#4b5563,#cdcfd1);font-weight:650;text-align:left;flex-shrink:0;max-width:70%}
+.item-text button,.panel-name {font-size:16px;color:light-dark(#4b5563,#cdcfd1);font-weight:600;text-align:left;flex-shrink:0;max-width:70%}
+.panel-name {cursor:text;user-select:none}
 .item-text small {color:var(--faint)}
 .item-text button:hover {color:var(--accent)}
 .item-text em {font-size:12px;color:var(--dim);font-style:normal;white-space:nowrap}
 .controls button:is([aria-label=上移],[aria-label=下移],[aria-label=设为默认]) {opacity:0}
 .manager-row:is(:hover,:focus-within) .controls button:not(:disabled) {opacity:1}
-.verify {width:100%;color:var(--dim);justify-content:end;padding-block:6px}
-.manager-foot {padding-top:0;gap:16px}
+.manager-foot {padding-top:2px;gap:16px}
 .manager-foot .add{border:0;background:none;justify-content:start;padding:0 6px;gap:12px;font-size:16px;height:42px}
 .manager-end{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rule);padding-top:16px;gap:8px}
 .manager-end .toggle{flex-direction:row-reverse;gap:8px}
@@ -295,7 +306,7 @@ textarea {resize:vertical;height:66px}
   .modal-top {padding:9px 36px}
   .dismiss {position:sticky;float:right;margin-left:-32px;right:5px;top:7px;z-index:4;color:var(--dim);background:none}
   .item-text small{display:none}
-  .item-text button{max-width:100%}
+  .item-text button,.panel-name{max-width:100%;flex-shrink:1}
   .controls button:is([aria-label=上移],[aria-label=下移]){display:none}
   .manager-end .btn{min-width:62px;padding-inline:10px}
   .form input:not([type=checkbox]),textarea,.quick input {font-size:16px}

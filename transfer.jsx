@@ -43,12 +43,12 @@ export function ExportDialog(){
     finally{set(false)}
   }
   return <Modal title="数据导出">
-    <div className="form transfer">
+    <div className="form transfer export">
       <strong>选择导出格式</strong>
       {[['html','Bookmarks (.html)','浏览器收藏夹兼容格式，包含导航和收集箱'],['json','JSON 数据 (.json)','完整备份所有面板、备注、收集箱、引擎和偏好']].map(([id,title,hint])=>
         <label key={id} className="radio"><input type="radio" name="format" checked={kind===id} onChange={()=>format(id)}/><span>{title}<small>{hint}</small></span></label>)}
       <label className="tick"><input type="checkbox" checked={icons} onChange={e=>include(e.target.checked)}/>包含网站图标地址和自选图标</label>
-      <button type="button" className="btn primary" disabled={busy} onClick={()=>run()}><Download/>开始导出</button>
+      <button type="button" className="btn primary" disabled={busy} onClick={()=>run()}>{busy?'正在导出…':'开始导出'}</button>
       {error&&<p className="problem" role="alert">{error}</p>}
       <div className="history-title"><strong>导出记录</strong><IconButton label="刷新导出记录" onClick={refresh}><RefreshCw/></IconButton></div>
       <small>已同步的导出副本在你的 Worker 上保留 24 小时。</small>
