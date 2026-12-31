@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { normalize, publicHost, declaredIcon, validate } from './model.js'
-import {redirectTarget,lookupIcon} from './favicons.js'
+import {redirectTarget,lookupIcon,siteIcon,validThumbnail} from './favicons.js'
 
 const enc = new TextEncoder()
 const lifetime = 30*24*3600
@@ -70,13 +70,13 @@ async function discoverIcons(host) {
     for(let i=0;i<2&&res.status>=300&&res.status<400;i++){
       await res.body?.cancel()
       const next=redirectTarget(res.headers.get('location'),base)
-      if(!next||next===base)return json({icons:[]})
+      if(!next||next===base)return []
       base=next
       res=await fetch(base,options)
     }
     if(!res.ok||!res.headers.get('content-type')?.includes('text/html')){
       await res.body?.cancel()
-      return json({icons:[]})
+      return []
     }
     const html=await bounded(res.body,131072,true)
     const standard=new Set(),touch=new Set()
@@ -89,8 +89,8 @@ async function discoverIcons(host) {
       if(rel.includes('icon'))standard.add(url)
       else if(rel.includes('apple-touch-icon')||rel.includes('apple-touch-icon-precomposed'))touch.add(url)
     }}).transform(new Response(html,{headers:{'content-type':'text/html;charset=utf-8'}})).text()
-    return json({icons:[...new Set([...standard,...touch])].slice(0,4)})
-  }catch{return json({icons:[]})}
+    return [...new Set([...standard,...touch])].slice(0,4)
+  }catch{return []}
 }
 
 async function derive(password,salt,secret) {
@@ -103,12 +103,51 @@ async function derive(password,salt,secret) {
 export class Account extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env)
-    this.iconCache=new Map()
     this.sql=ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, n INTEGER, until INTEGER)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS exports (id TEXT PRIMARY KEY, created INTEGER, kind TEXT, icons INTEGER, snapshot TEXT)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, id TEXT UNIQUE, backup INTEGER, expires INTEGER, image TEXT)')
+    this.sql.exec('CREATE INDEX IF NOT EXISTS favicon_expiry ON favicons(expires)')
+  }
+  iconIndex(){
+    const now=Date.now()
+    if(!this.icons){
+      const rows=this.sql.exec('SELECT host,id,backup,expires FROM favicons WHERE expires>? ORDER BY expires',now)
+      this.icons=new Map(Array.from(rows,r=>[r.host,{id:r.id,backup:!!r.backup,expires:r.expires}]))
+    }
+    for(const [host,entry] of this.icons){
+      if(entry.expires>now)break
+      this.icons.delete(host)
+    }
+    return this.icons
+  }
+  saveIcon({host,image,backup}){
+    if(!publicHost(host)||typeof backup!=='boolean'||!validThumbnail(image))return error('图标格式无效')
+    const now=Date.now(),id=crypto.randomUUID(),expires=now+30*86400000
+    const icons=this.iconIndex(),current=icons.get(host)
+    // A late backup response must not replace a usable site icon.
+    if(current&&(!current.backup||backup))return json(current)
+    const oldest=!current&&icons.size>=2048?icons.keys().next().value:null
+    this.ctx.storage.transactionSync(()=>{
+      this.sql.exec('DELETE FROM favicons WHERE expires<=?',now)
+      if(oldest)this.sql.exec('DELETE FROM favicons WHERE host=?',oldest)
+      this.sql.exec('INSERT OR REPLACE INTO favicons VALUES (?,?,?,?,?)',host,id,Number(backup),expires,image)
+    })
+    if(oldest)icons.delete(oldest)
+    icons.delete(host)
+    icons.set(host,{id,backup,expires})
+    return json({id,backup,expires})
+  }
+  readIcon(id){
+    const now=Date.now()
+    const row=this.sql.exec('SELECT image,expires FROM favicons WHERE id=? AND expires>?',id,now).toArray()[0]
+    if(!row)return error('图标缓存已过期',404)
+    return json({image:row.image},200,{
+      'cache-control':'private, max-age='+Math.floor((row.expires-now)/1000)+', immutable',
+      vary:'Cookie'
+    })
   }
   async cleanExports(){
     const day=86400000
@@ -222,7 +261,7 @@ export class Account extends DurableObject {
     if (action==='GET /api/state') {
       const revision=this.get('revision')||0
       if(url.searchParams.get('revision')===String(revision)) return json({signedIn:true,revision,unchanged:true})
-      return json({signedIn:true,revision,data:this.get('data')})
+      return json({signedIn:true,revision,data:this.get('data'),iconIndex:Object.fromEntries(this.iconIndex())})
     }
     if (action==='PUT /api/state') {
       const revision=this.get('revision')||0
@@ -235,22 +274,15 @@ export class Account extends DurableObject {
       return json({revision:revision+1})
     }
     if (action==='POST /api/title') return titles(body.url)
+    if (action==='POST /api/icons/cache')return this.saveIcon(body)
+    if (action.startsWith('GET /api/icons/'))return this.readIcon(url.pathname.slice('/api/icons/'.length))
     if (action==='POST /api/icons'){
-      const {host,provider,backup}=body
+      const {host,provider}=body
       if(!publicHost(host))return error('不支持此域名')
-      if(provider===undefined){
-        const cached=this.iconCache.get(host)
-        if(backup===true&&cached?.until>Date.now())return json({icons:cached.icons})
-        return discoverIcons(host)
-      }
+      if(provider==='site')return json(await siteIcon(host,discoverIcons))
+      if(provider===undefined)return json({icons:await discoverIcons(host)})
       if(!['google','duckduckgo'].includes(provider))return error('不支持此图标服务')
-      const icons=await lookupIcon(host,provider)
-      // Short-lived in-memory cache only. Never retain failed lookups or write to SQLite.
-      if(icons[0]?.length<=32768){
-        if(this.iconCache.size>=256)this.iconCache.delete(this.iconCache.keys().next().value)
-        this.iconCache.set(host,{icons,until:Date.now()+3600000})
-      }
-      return json({icons})
+      return json({icons:await lookupIcon(host,provider)})
     }
     return error('未找到请求的资源',404)
   }

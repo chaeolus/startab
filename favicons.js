@@ -7,8 +7,8 @@ export function redirectTarget(location,base){
   return next&&host(next)===host(base)?next:''
 }
 
-// The browser probes the actual site first. No saved link, path or query is
-// passed to lookup, and non-standard ports never leave the direct branch.
+// No saved link, path or query is passed to lookup. Non-standard ports
+// never leave the browser's direct branch.
 export async function resolveIcon(src,allowBackup,load,lookup){
   if(!src)return ''
   const {hostname,port,origin}=new URL(src)
@@ -39,15 +39,60 @@ export async function resolveIcon(src,allowBackup,load,lookup){
   return ''
 }
 
+// Only used as an <img> source. Never serve remote content as a document.
+async function imageData(res,site=false){
+  const limit=131072
+  const type=res.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  const allowed=/^image\/(png|jpeg|webp|x-icon|vnd\.microsoft\.icon)$/.test(type)
+    ||site&&['image/svg+xml','image/gif','image/ico'].includes(type)
+  if(res.status!==200||!allowed||Number(res.headers.get('content-length'))>limit||!res.body){
+    await res.body?.cancel()
+    return []
+  }
+  const reader=res.body.getReader()
+  let binary=''
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    if(binary.length+value.byteLength>limit){await reader.cancel();return []}
+    for(let i=0;i<value.length;i+=8192)binary+=String.fromCharCode(...value.subarray(i,i+8192))
+  }
+  return binary?['data:'+type+';base64,'+btoa(binary)]:[]
+}
+
+// The Worker derives every path from the public origin or its own homepage
+// discovery. It never accepts an image URL supplied by the browser.
+export async function siteIcon(host,discover,request=fetch){
+  if(!publicHost(host))return {}
+  const src='https://'+host+'/favicon.ico'
+  const timeout=AbortSignal.timeout(6000)
+  let image='',declared=[]
+  await resolveIcon(src,false,async url=>{
+    if(timeout.aborted||!declaredIcon(url,src))return false
+    try{
+      const options={redirect:'manual',signal:AbortSignal.any([timeout,AbortSignal.timeout(2200)]),
+        headers:{accept:'image/*','user-agent':'StarTab/1.0 (favicon lookup)'}}
+      let res=await request(url,options)
+      if(res.status>=300&&res.status<400){
+        await res.body?.cancel()
+        const next=redirectTarget(res.headers.get('location'),url)
+        if(!next||next===url)return false
+        res=await request(next,options)
+      }
+      image=(await imageData(res,true))[0]
+      return !!image
+    }catch{return false}
+  },async()=>declared=await discover(host))
+  return {image,declared}
+}
+
 // Worker only. Fetch from a fixed provider, with no browser headers or cookies.
-// Limit both the MIME types and the streamed bytes before returning a data URL.
 export async function lookupIcon(host,provider,request=fetch){
   if(!publicHost(host)||!['google','duckduckgo'].includes(provider))return []
   const url=provider==='google'
     ?'https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(host)
     :'https://icons.duckduckgo.com/ip3/'+encodeURIComponent(host)+'.ico'
   const options={redirect:'manual',signal:AbortSignal.timeout(3500)}
-  const limit=131072
   try{
     let res=await request(url,options)
     if(provider==='google'&&res.status>=300&&res.status<400){
@@ -56,20 +101,22 @@ export async function lookupIcon(host,provider,request=fetch){
       if(!target||!/^t\d+\.gstatic\.com$/.test(new URL(target).hostname))return []
       res=await request(target,options)
     }
-    const type=res.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
-    if(res.status!==200||!/^image\/(png|jpeg|webp|x-icon|vnd\.microsoft\.icon)$/.test(type)
-      ||Number(res.headers.get('content-length'))>limit){
-      await res.body?.cancel()
-      return []
-    }
-    const reader=res.body.getReader()
-    let binary=''
-    for(;;){
-      const {value,done}=await reader.read()
-      if(done)break
-      if(binary.length+value.byteLength>limit){await reader.cancel();return []}
-      for(let i=0;i<value.length;i+=8192)binary+=String.fromCharCode(...value.subarray(i,i+8192))
-    }
-    return binary?['data:'+type+';base64,'+btoa(binary)]:[]
+    return await imageData(res)
   }catch{return []}
+}
+
+export function iconPng(bitmap){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=32
+  const ctx=canvas.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  const scale=32/Math.max(bitmap.width,bitmap.height)
+  const w=bitmap.width*scale,h=bitmap.height*scale
+  ctx.drawImage(bitmap,(32-w)/2,(32-h)/2,w,h)
+  return canvas.toDataURL('image/png')
+}
+
+export function validThumbnail(image){
+  return typeof image==='string'&&image.length<=7500
+    &&/^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAg[A-Za-z0-9+/]+={0,2}$/.test(image)
 }

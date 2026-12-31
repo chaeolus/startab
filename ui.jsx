@@ -3,7 +3,7 @@ import { X, Check, ChevronRight, Globe } from 'lucide-react'
 import { GripIcon } from './icons.jsx'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { api, switchBoard, snapshot } from './store.js'
-import { resolveIcon } from './favicons.js'
+import { resolveIcon, iconPng } from './favicons.js'
 
 export const UI=createContext(null)
 export const useUI=()=>useContext(UI)
@@ -20,7 +20,7 @@ function probe(url){
       clearTimeout(timer)
       image.onload=image.onerror=null
       if(!ok)image.removeAttribute('src')
-      resolve(ok)
+      resolve(ok?image:null)
     }
     const timer=setTimeout(()=>finish(false),2500)
     image.referrerPolicy='no-referrer'
@@ -30,17 +30,49 @@ function probe(url){
   })
 }
 
+async function loadIcon(src,backup){
+  const {hostname:host,port}=new URL(src)
+  if(port)return resolveIcon(src,false,probe,async()=>[])
+  const view=snapshot()
+  if(!view.signedIn)return ''
+  const cached=view.iconIndex?.[host]
+  if(cached?.expires>Date.now()&&(!cached.backup||backup)){
+    try{
+      const {image}=await api('icons/'+cached.id)
+      if(await probe(image))return image
+    }catch(e){if(e.status!==404)return ''}
+  }
+  if(!snapshot().signedIn)return ''
+  const site=await api('icons',{host,provider:'site'}).catch(()=>null)
+  let decoded=site?.image&&await probe(site.image)
+  const fromBackup=!decoded
+  if(!decoded){
+    // Some sites only permit a normal browser request. Keep that path usable
+    // even when its cross-origin pixels cannot be saved to a canvas.
+    const url=await resolveIcon(src,backup,async url=>{
+      decoded=await probe(url)
+      return !!decoded
+    },async(host,provider)=>{
+      if(!provider&&site)return site.declared||[]
+      const current=snapshot()
+      if(!current.signedIn||provider&&current.data.prefs.icons===false)return []
+      return (await api('icons',{host,provider})).icons||[]
+    })
+    if(!url||!url.startsWith('data:'))return url
+  }
+  try{
+    const image=iconPng(decoded)
+    if(snapshot().signedIn)await api('icons/cache',{host,backup:fromBackup,image})
+    return image
+  }catch{return decoded.src}
+}
+
 function sharedIcon(src,backup){
   const key=src+':'+backup
   const cached=lookups.get(key)
   if(cached&&cached.until>Date.now())return cached.promise
   const entry={until:Infinity}
-  entry.promise=resolveIcon(src,backup,probe,async(host,provider)=>{
-    const view=snapshot()
-    if(!view.signedIn||provider&&view.data.prefs.icons===false)return []
-    const result=await api('icons',{host,provider,backup})
-    return result.icons||[]
-  }).catch(()=>'').then(url=>{
+  entry.promise=loadIcon(src,backup).catch(()=>'').then(url=>{
     entry.until=Date.now()+(url?3600000:15000)
     return url
   })

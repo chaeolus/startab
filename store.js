@@ -4,6 +4,7 @@ import { newWorkspace } from './catalog.js'
 export async function api(path,body,method=body?'POST':'GET') {
   const response = await fetch('/api/'+path,{
     method, signal:AbortSignal.timeout(12000),
+    cache:method==='GET'&&path.startsWith('icons/')?'force-cache':'default',
     headers:body?{'Content-Type':'application/json'}:{},
     body:body?JSON.stringify(body):undefined
   })
@@ -27,11 +28,11 @@ function patch(changes) {
 function lock(configured=true,offline=false) {
   epoch++
   if(view.pending) draft={data:view.data,revision:view.revision}
-  patch({loading:false,signedIn:false,data:null,active:null,revision:0,
+  patch({loading:false,signedIn:false,data:null,iconIndex:null,active:null,revision:0,
     pending:false,conflict:false,offline,configured,error:''})
 }
 function replace(data,remote) {
-  patch({loading:false,data,active:startBoard(data),signedIn:true,revision:remote.revision,
+  patch({loading:false,data,active:startBoard(data),signedIn:true,revision:remote.revision,iconIndex:remote.iconIndex,
     pending:false,error:'',conflict:false,offline:false,configured:true})
 }
 export async function load() {
@@ -53,7 +54,7 @@ export async function login(username,password) {
   if(draft) {
     const {data,revision}=draft
     draft=null
-    replace(data,{revision})
+    replace(data,{revision,iconIndex:remote.iconIndex})
     const conflict=remote.revision!==revision
     patch({pending:true,conflict,error:conflict?'云端已有更新，请选择要保留的版本':''})
     if(!view.conflict) save()

@@ -5,6 +5,7 @@ import { Plus, Check, ArrowUp, ArrowDown, ChevronDown,
 import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
 } from './model.js'
 import { addEngines, engines, suggestions } from './catalog.js'
+import { iconPng } from './favicons.js'
 import { ImportDialog, ExportDialog, download } from './transfer.jsx'
 import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
 import { useUI, IconButton, Handle, SiteIcon, Modal, Actions } from './ui.jsx'
@@ -23,16 +24,7 @@ async function thumbnail(file){
   if(file.size>5*1024*1024)throw Error('请选择 5 MB 以内的图标')
   if(!/\.(ico|png|jpe?g|webp)$/i.test(file.name))throw Error('请选择 ICO、PNG、JPEG 或 WebP 文件')
   const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片')})
-  try{
-    const canvas=document.createElement('canvas')
-    canvas.width=canvas.height=32
-    const ctx=canvas.getContext('2d')
-    ctx.imageSmoothingQuality='high'
-    const scale=32/Math.max(bitmap.width,bitmap.height)
-    const w=bitmap.width*scale,h=bitmap.height*scale
-    ctx.drawImage(bitmap,(32-w)/2,(32-h)/2,w,h)
-    return canvas.toDataURL('image/png')
-  }finally{bitmap.close()}
+  try{return iconPng(bitmap)}finally{bitmap.close()}
 }
 
 export function LinkFields({item,group,quick,initialUrl=''}) {

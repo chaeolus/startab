@@ -1,9 +1,34 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {iconUrl} from './model.js'
-import {resolveIcon, lookupIcon, redirectTarget} from './favicons.js'
+import {resolveIcon, lookupIcon, redirectTarget, siteIcon, validThumbnail} from './favicons.js'
 
 const src=iconUrl({url:'https://docs.example.org/private?q=foo#bar'})
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAGUlEQVR4nO3BMQEAAADCoPVP7WENoAAAAG4MIAABt9NlCQAAAABJRU5ErkJggg=='
+test('持久化缩略图只允许 32 × 32 的限长 PNG',()=>{
+  assert.ok(validThumbnail(png))
+  for(const input of [null,src,'data:image/png;base64,AAAA',png.replace('CAAAAAg','DAAAAAg'),png+'x'.repeat(8192)])
+    assert.equal(validThumbnail(input),false)
+})
+
+test('获取网站图片时只访问公开 HTTPS 地址，不跟随跨站跳转或保存错误页',async()=>{
+  const urls=[]
+  const request=async(url,options)=>{
+    urls.push(url)
+    assert.equal(options.redirect,'manual')
+    assert.equal(options.headers.cookie,undefined)
+    if(url===src)return Response.redirect('https://elsewhere.org/',302)
+    if(url.endsWith('error.png'))return new Response('<html>',{headers:{'content-type':'text/html'}})
+    return new Response(Buffer.from(png.split(',')[1],'base64'),{headers:{'content-type':'image/png'}})
+  }
+  const discover=async()=>['https://127.0.0.1/private','https://docs.example.org/error.png','https://cdn.example.org/site.png']
+  for(const host of ['localhost','docs.example.org:8443','example.org/login','internal.lan']){
+    assert.deepEqual(await siteIcon(host,discover,request),{})
+  }
+  assert.equal((await siteIcon('docs.example.org',discover,request)).image,png)
+  assert.deepEqual(urls,[src,'https://docs.example.org/error.png','https://cdn.example.org/site.png'])
+})
+
 test('根图标和声明地址失效时，使用备用服务且只传主机名',async()=>{
   const calls=[]
   const lookup=async(host,provider)=>{
