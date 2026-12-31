@@ -25,16 +25,16 @@ body:not([data-moving]) .collected a:hover .link-text>span{color:light-dark(#7c8
 .delete-actions {display:flex;align-items:center;flex:none}
 .delete-actions button {display:flex;align-items:center;justify-content:center;transition:background-color .15s,color .15s}
 .delete-actions svg {width:1em;height:1em}
-.delete-confirm:is(.menu,.inbox){background:#ef4444;color:white;border-radius:2px}
+.delete-confirm:is(.menu,.inbox){background:light-dark(#ef4444,#c53f46);color:white;border-radius:2px}
 .delete-confirm:is(.menu,.inbox) button{color:#fee2e2}
-.delete-confirm:is(.menu,.inbox) button+button{border-left:1px solid #ef444499}
+.delete-confirm:is(.menu,.inbox) button+button{border-left:1px solid light-dark(#ef444499,#c53f4699)}
 .delete-confirm.menu {display:block;padding:6px 8px;box-shadow:inset 0 2px 4px #0000000d}
 .delete-confirm.menu>span {display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px}
 .delete-confirm.menu>span svg{width:14px;height:14px}
 .delete-confirm.menu .delete-actions{margin-top:6px}
-.delete-confirm.menu button {flex-grow:1;padding:4px;background:#dc2626;height:24px;border-radius:2px 0 0 2px}
+.delete-confirm.menu button {flex-grow:1;padding:4px;background:light-dark(#dc2626,#982731);height:24px;border-radius:2px 0 0 2px}
 .delete-confirm.menu button+button {border-radius:0 2px 2px 0}
-.delete-confirm.menu button:is(:hover,:focus-visible){color:white;background:#b91c1c}
+.delete-confirm.menu button:is(:hover,:focus-visible){color:white;background:light-dark(#b91c1c,#7c1c27)}
 .delete-confirm.inbox{padding:2px 2px 2px 4px}
 .delete-confirm.inbox button{padding:0 4px;background:#b91c1c80;border-radius:2px;height:16px}
 .delete-confirm.inbox button:is(:hover,:focus-visible){color:white;background:#b91c1ccc}
@@ -77,15 +77,15 @@ body[data-moving=group] main.wrap .column{display:flex}
 .manager-edit{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:1;min-width:0}
 .manager-edit>.icon{width:28px;height:28px;border-radius:50%}
 .manager-edit>.icon[type=submit]{color:var(--accent)}
-.manager-foot .manager-edit{margin:2px 2px 2px 26px;min-height:42px}
+.manager-foot .manager-edit{position:relative;margin:2px 2px 2px 26px;min-height:42px}
+.manager-edit .add-symbol{position:absolute;left:-20px;color:var(--dim)}
 .edit-fields{display:flex;min-width:0;flex:1;align-items:center}
 .panel-edit,.engine-edit .edit-fields{border:1px solid var(--control);border-radius:4px;box-shadow:var(--inner);background:var(--paper)}
 .panel-edit{padding-right:2px}
-.panel-edit:focus-within,.engine-edit .edit-fields:focus-within{border-color:#2463eb;box-shadow:0 0 0 2px #2463eb4d,var(--inner)}
 .edit-fields input{padding:8px;flex:1;width:0;outline:none;height:36px}
 .panel-edit input{height:40px;font-size:16px}
 .engine-edit{padding-inline:8px 4px}
-.engine-edit .edit-fields:first-child{flex:0 0 120px;margin-right:6px}
+.engine-edit .edit-fields:not(.engine-address){flex:0 0 120px;margin-right:6px}
 .engine-address{padding-right:16px;margin-right:12px}
 .edit-fields .icon{width:30px;height:28px}
 .manager-edit .problem{flex-basis:100%}
@@ -128,8 +128,9 @@ body[data-moving=group] main.wrap .column{display:flex}
   .preferences .actions,.manager-end{bottom:0;margin-bottom:0}
   .manager-foot{padding-bottom:0}
   .manager-foot .manager-edit{margin-inline:0}
+  .manager-edit .add-symbol{display:none}
   .engine-edit{padding:0}
-  .engine-edit .edit-fields:first-child{flex:1;margin-right:4px}
+  .engine-edit .edit-fields:not(.engine-address){flex:1;margin-right:4px}
   .engine-address{order:1;flex-basis:100%;padding:0;margin:4px 0 0}
   .controls .set-default,.tabs .icon,.inbox-tools{opacity:1}
   .collected small.truncate{visibility:hidden}

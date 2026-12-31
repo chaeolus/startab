@@ -144,7 +144,7 @@ function Group({item,col=0}) {
     }))close()
   }
   return <Modal centered title={item?'模块设置':'添加模块'}><form className="form" onSubmit={submit}>
-    <Field label="模块名称"><input required maxLength={64} value={name} placeholder="输入模块名称" onChange={e=>set(e.target.value)}/></Field>
+    <Field label="模块名称"><input required data-focus={item?undefined:true} maxLength={64} value={name} placeholder="输入模块名称" onChange={e=>set(e.target.value)}/></Field>
     {!item&&<div className="field"><span>模块位置</span><div className="positions">
       {[0,1,2,3,4].map(i=><button type="button" key={i} aria-pressed={i===column} onClick={()=>position(i)}>列{i+1}</button>)}
     </div></div>}
@@ -318,6 +318,7 @@ function Manager({type}) {
     form.current?.querySelector('button')?.focus()
   }
   const inline=editing&&<form ref={form} className={'manager-edit '+(boards?'panel-edit':'engine-edit')} onSubmit={submit}>
+    {!editing.id&&<Plus aria-hidden="true" size={16} className="add-symbol"/>}
     <div className="edit-fields" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))show(false)}}>
       <input data-focus required aria-label={noun+'名称'} value={editing.name} placeholder={boards?'输入面板名称...':'输入名称...'} maxLength={64} onChange={e=>set({...editing,name:e.target.value})}/>
       {!boards&&<IconButton label="选择常用搜索引擎" disabled={!available.length} aria-expanded={more}

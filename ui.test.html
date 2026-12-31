@@ -13,10 +13,11 @@
 <output id="result">正在检查…</output>
 <script>
 // Standalone fixture, outside dist. All reads and writes are confined to this page.
+const theme=new URLSearchParams(location.search).get('theme')==='dark'?'dark':'light'
 const remote={
   signedIn:true,revision:1,
   data:{
-    schema:1,home:'b1',last:'b1',engine:'e',prefs:{theme:'light',icons:false,remember:false},
+    schema:1,home:'b1',last:'b1',engine:'e',prefs:{theme,icons:false,remember:false},
     boards:[
       {id:'b1',name:'常用',columns:[[{id:'g',name:'工作',links:[
         {id:'l',name:'示例书签',url:'https://links.example/',note:''}
@@ -64,9 +65,16 @@ async function hit(selector){
   await frame()
 }
 const menuItem=name=>hit([...document.querySelectorAll('.popup>button')].find(b=>b.innerText===name))
+function surface(selector,expected=theme){
+  const style=getComputedStyle($(selector))
+  const paper=expected==='dark'?'rgb(33, 34, 35)':'rgb(255, 255, 255)'
+  check(style.colorScheme===expected&&style.backgroundColor===paper,selector+' 跟随主题')
+}
 async function openMenu(name){
   await hit('nav [aria-label="菜单"]')
+  surface('.popup')
   await menuItem(name)
+  if($('dialog'))surface('dialog')
 }
 function fits(selector){
   const el=$(selector),rect=el.getBoundingClientRect()
@@ -115,6 +123,8 @@ async function checkHtml(){
 }
 async function run(){
   await wait(()=>$('article'),'未加载测试工作区')
+  await wait(()=>document.documentElement.dataset.theme===theme,'应用测试主题')
+  surface('article')
   const desktop=innerWidth>680&&innerHeight>=640
   if(desktop){
     for(const handle of ['.card-head .handle','.row .handle']){
@@ -145,6 +155,7 @@ async function run(){
   }
   const width=$('main').offsetWidth
   await hit('[aria-label="收集箱"]')
+  surface('aside')
   check($('main').offsetWidth===width,'侧栏不压缩首页')
   await hit('aside [aria-label="删除链接"]')
   await confirmStyle('inbox',20)
@@ -172,7 +183,11 @@ async function run(){
     await hit('.manager-foot .add')
     fits('dialog')
     check($('.manager-edit input')===document.activeElement,name+' 名称自动聚焦')
+    check(($('.manager-edit .add-symbol').getBoundingClientRect().width>0)===(innerWidth>680),name+' 添加图标在窄屏让出空间')
     if(name==='搜索引擎'){
+      const title=$('.engine-edit .edit-fields').getBoundingClientRect()
+      const address=$('.engine-address').getBoundingClientRect()
+      check(innerWidth>680?title.width===120&&address.width>title.width:address.top>=title.bottom,'引擎名称与网址按屏宽分配空间')
       await hit('[aria-label="选择常用搜索引擎"]')
       fits('.engine-choices')
       check($('.engine-choices button').offsetHeight===32,'搜索模板行高')
@@ -185,6 +200,7 @@ async function run(){
     await closeModal()
   }
   await hit('.new-module')
+  check(document.activeElement===$('dialog input'),'添加模块时自动聚焦名称')
   await hit('.positions button:last-child')
   check($('.positions button:last-child').ariaPressed==='true','选择第五列')
   if(desktop){
@@ -194,6 +210,12 @@ async function run(){
   await closeModal()
   await hit('.row .more')
   await menuItem('编辑链接')
+  surface('dialog')
+  surface('.link-url')
+  if(theme==='dark'){
+    const tip=getComputedStyle($('.link-url input'),'::placeholder')
+    check(tip.opacity==='1'&&tip.color==='rgb(145, 152, 162)','深色表单占位文字保持可读')
+  }
   check(!!$('.link-url .siteicon'),'编辑时显示图标')
   if(desktop){
     const r=$('dialog').getBoundingClientRect()
@@ -217,6 +239,7 @@ async function run(){
     button.scrollIntoView({block:'center'})
     await hit(button)
     check($('.choice-list button').offsetHeight===32,'下拉选项行高')
+    surface('.choice-list')
     const r=$('.choice-list').getBoundingClientRect(),d=$('dialog').getBoundingClientRect()
     check(r.top>=d.top&&r.bottom<=d.bottom+1,button.ariaLabel+' 下拉菜单不被裁切')
     key(document.activeElement,'Escape')
@@ -224,12 +247,16 @@ async function run(){
     check(!$('[role=listbox]')&&$('dialog'),'Esc 只关闭下拉菜单')
   }
   await hit('[aria-label="主题"]')
-  await hit('[role=option]:nth-child(2)')
-  check(document.documentElement.dataset.theme==='dark','预览深色主题')
+  const preview=theme==='dark'?'light':'dark'
+  await hit(preview==='dark'?'[role=option]:nth-child(2)':'[role=option]:first-child')
+  check(document.documentElement.dataset.theme===preview,'预览另一套主题')
+  surface('dialog',preview)
   await hit('.preferences .actions .btn:not(.primary)')
-  check(document.documentElement.dataset.theme==='light','取消恢复主题')
+  check(document.documentElement.dataset.theme===theme,'取消恢复主题')
+  surface('article')
   check(remote.revision===1,'取消操作不得写入')
   await hit('.searchbar button:first-child')
+  surface('.searchlist.engines')
   key($('.searchbar input'),'ArrowUp')
   await frame()
   await hit('.searchbar [type=submit]')
@@ -241,6 +268,8 @@ async function run(){
   check(!$('.row')&&$('.card-links .empty')&&remote.data.inbox.length===1,'删除后显示空模块且保留收集箱')
   await openMenu('退出登录')
   await wait(()=>$('.login-page'),'返回登录页面')
+  await wait(()=>document.documentElement.dataset.theme==='system','退出登录后使用系统主题')
+  surface('.login-panel',matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')
   const password=$('input[name=password]')
   await hit('[aria-label="显示密码"]')
   check(password.type==='text','显示密码')

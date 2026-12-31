@@ -59,6 +59,6 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-运行 `npm run build` 后，用浏览器打开仓库根目录的 `ui.test.html`，在桌面宽度和手机宽度分别刷新查看检查结果。页面使用内存中的示例数据，检查菜单、确认和取消、收集箱、表单、偏好及搜索切换。测试页不会打包进 `dist`。
+运行 `npm run build` 后，用浏览器打开仓库根目录的 `ui.test.html`。在地址末尾添加 `?theme=dark` 可重复运行深色模式检查。建议在桌面和手机宽度分别刷新，验证弹窗、收集箱、拖动、导入、搜索、主题预览与取消，以及退出后登录页是否跟随系统。测试只使用内存中的示例数据，测试页不会打包进 `dist`。
 
 如直接使用命令行部署，依次运行 `npx wrangler login`、`npm run deploy`、`npx wrangler secret put ADMIN_USERNAME` 和 `npx wrangler secret put ADMIN_PASSWORD`，按终端提示输入各自的值。后续发布使用 `npm run deploy`。保持 Worker 名称、绑定、类名和迁移记录稳定以继续使用已有数据。
