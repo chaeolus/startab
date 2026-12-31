@@ -20,7 +20,7 @@ body:not([data-moving]) .collected a:hover .link-text>span{color:light-dark(#7c8
 .inbox-tools .icon{position:static;opacity:1;width:auto;height:20px;min-height:20px;font-size:12px;gap:3px;color:var(--dim)}
 .inbox-tools .icon:hover:not(:disabled){background:transparent;color:var(--accent)}
 .inbox-tools .icon svg{width:12px;height:12px}
-@media(pointer:fine){.inbox-tools .touch-move,.searchbar .clear-search{display:none}}
+@media(pointer:fine){.searchbar .clear-search{display:none}}
 .delete-confirm {display:flex;align-items:center;font-size:12px;line-height:16px;white-space:nowrap}
 .delete-actions {display:flex;align-items:center;flex:none}
 .delete-actions button {display:flex;align-items:center;justify-content:center;transition:background-color .15s,color .15s}

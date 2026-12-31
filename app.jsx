@@ -176,8 +176,8 @@ function LinkRow({item,group}) {
     {inbox?<div className={'inbox-tools'+(confirm?' confirming':'')}>
       {confirm?<DeleteConfirm variant="inbox" onConfirm={remove} onCancel={()=>ask(false)}/>:<>
         <IconButton label="编辑链接" onClick={modify}><SquarePen size={12}/>编辑</IconButton>
-        <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2 size={12}/>删除</IconButton>
-        <IconButton label="移动到" className="touch-move" onClick={move}><ArrowRightLeft size={12}/>移动</IconButton></>}
+        <IconButton label="移动到" onClick={move}><ArrowRightLeft size={12}/>移动到</IconButton>
+        <IconButton label="删除链接" onClick={()=>ask(true)}><Trash2 size={12}/>删除</IconButton></>}
     </div>:<IconButton label={'链接菜单 · '+item.name} className="more" onClick={actions}><MoreHorizontal/></IconButton>}
   </div>
 }
