@@ -87,7 +87,7 @@ function SearchBox() {
             e.preventDefault();if(!needle)setEngines(true);setShow(true);setIndex((index+1+(e.key==='ArrowDown'?1:-1)+size)%size-1)
           }
         }}/>
-      {q&&<IconButton label="清空" onClick={()=>{setQ('');dismiss();input.current.focus()}}><X size={16}/></IconButton>}
+      {q&&<IconButton className="clear-search" label="清空" onClick={()=>{setQ('');dismiss();input.current.focus()}}><X size={16}/></IconButton>}
       <button aria-label="搜索" className="icon" type="submit"><CornerDownLeft size={16}/></button>
     </form>
     {show&&((engines&&engine)||matches.length>0)&&<div className={'searchlist '+(engines?'engines':'')}>

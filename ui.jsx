@@ -155,11 +155,11 @@ export function Popup({popup,dismiss}) {
     const {left,right,top,bottom}=popup.rect
     const width=el.offsetWidth,height=el.offsetHeight
     const side=popup.anchor.closest('.row')&&(right+width+10<=innerWidth||left>=width+10)
-    let x=popup.start?left:right-width
-    let y=bottom+2+height<=innerHeight-8?bottom+2:top-2-height
+    let x=popup.start?left+1:right-width-1
+    let y=bottom+3+height<=innerHeight-8?bottom+3:top-3-height
     if(side){
-      x=right+width+10<=innerWidth?right+2:left-width-2
-      y=top-3
+      x=right+width+10<=innerWidth?right+3:left-width-3
+      y=top-2
     }
     el.style.left=Math.max(8,Math.min(innerWidth-width-8,x))+'px'
     el.style.top=Math.max(8,Math.min(innerHeight-height-8,y))+'px'
@@ -195,7 +195,7 @@ export function Popup({popup,dismiss}) {
     }}>{Icon && <Icon size={16}/>}<span>{name}</span>{flag===true?<Check size={15}/>:flag==='more'?<ChevronRight size={14}/>:null}</button>)}</div>
 }
 
-export function Modal({title,children}) {
+export function Modal({title,children,centered=false}) {
   const {close}=useUI()
   const ref=useRef()
   useLayoutEffect(()=>{
@@ -204,7 +204,7 @@ export function Modal({title,children}) {
     d.querySelector('[data-focus]')?.focus()
     return ()=>d.close()
   },[])
-  return <dialog aria-label={title} ref={ref} onCancel={e=>{e.preventDefault();close()}}
+  return <dialog className={centered?'centered':''} aria-label={title} ref={ref} onCancel={e=>{e.preventDefault();close()}}
     onClick={e=>{if(e.target===ref.current) {
       const r=e.target.getBoundingClientRect()
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) close()
@@ -236,8 +236,17 @@ function dragCopy(source,name) {
   return copy
 }
 
-function modulePreview(source) {
+function sortPreview(source,kind) {
   const slot=dragCopy(source,'drag-slot')
+  const link=kind==='link'
+  const selector=link?'.row':'article'
+  const items=':scope > '+selector+'[data-item]'
+  const originalNext=source.nextElementSibling?.dataset.item
+  if(slot.classList.contains('collected')){
+    slot.classList.remove('collected')
+    slot.querySelector('.inbox-tools')?.remove()
+    slot.querySelector('small.truncate')?.remove()
+  }
   const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
   let activeColumn,hidden=source
   function highlight(column){
@@ -249,22 +258,29 @@ function modulePreview(source) {
   function place(column,y) {
     highlight(column)
     if(!column)return null
-    const origin=source.isConnected?source:document.querySelector('article[data-item="'+source.dataset.item+'"]')
+    const origin=source.isConnected?source:document.querySelector(selector+'[data-item="'+CSS.escape(source.dataset.item)+'"]')
     if(origin)hidden=origin
-    const siblings=[...column.querySelectorAll(':scope > article[data-item]')].filter(el=>el!==origin)
+    const siblings=[...column.querySelectorAll(items)].filter(el=>el!==origin)
+    const previous=slot.parentElement===column?slot:origin?.parentElement===column?origin:null
     if(slot.parentElement===column){
       const box=slot.getBoundingClientRect()
       if(y>=box.top && y<=box.bottom)return slot.nextElementSibling?.dataset.item||null
     }
+    // In the same list, move past the row under the pointer. In other lists,
+    // choose the nearest boundary. Measure layout positions independent of animation.
+    const edge=link&&previous?(y>previous.getBoundingClientRect().top?0:1):.5
     const next=siblings.find(el=>{
       const rect=el.getBoundingClientRect()
-      return y<rect.top+rect.height/2
-    })||column.querySelector('.new-module')
+      const transform=getComputedStyle(el).transform
+      const dy=transform==='none'?0:new DOMMatrixReadOnly(transform).m42
+      return y<rect.top-dy+rect.height*edge
+    })||column.querySelector(link?'.empty':'.new-module')
     if(slot.parentElement!==column || slot.nextElementSibling!==next){
       const affected=[...new Set([slot.parentElement,origin?.parentElement,column].filter(Boolean))]
-      const rows=motion?affected.flatMap(col=>[...col.querySelectorAll(':scope > article[data-item]')]).filter(el=>el!==origin):[]
+      const rows=motion?affected.flatMap(col=>[...col.querySelectorAll(items)]).filter(el=>el!==origin):[]
       const tops=rows.map(el=>el.getBoundingClientRect().top)
       if(origin)origin.dataset.dragSource=''
+      slot.classList.toggle('displaced',column!==origin?.parentElement||next?.dataset.item!==originalNext)
       column.insertBefore(slot,next)
       rows.forEach((el,i)=>{
         el.getAnimations().filter(a=>a.id==='reorder').forEach(a=>a.cancel())
@@ -308,10 +324,19 @@ function drag(event,kind,item,change,notify,dragged) {
         switchBoard(board,true)
       },440)
     }
-    if(preview){
+    if(kind==='group'){
       target=node?.closest('.column')||null
       before=preview.place(target,y)
       return
+    }
+    if(kind==='link'){
+      const list=node?.closest('.card-links')
+      if(list){
+        target=list
+        before=preview.place(list,y)
+        return
+      }
+      preview.clear()
     }
     target=node?.closest('[data-drop="'+kind+'"]')||null
     if(!target)return
@@ -344,7 +369,7 @@ function drag(event,kind,item,change,notify,dragged) {
       ghost=dragCopy(source,'ghost')
       ghost.style.width=rect.width+'px'
       ghost.style.height=rect.height+'px'
-      if(kind==='group')preview=modulePreview(source)
+      if(kind==='group'||kind==='link')preview=sortPreview(source,kind)
       else source.dataset.dragging=''
       document.body.dataset.moving=kind
       parent.append(ghost)

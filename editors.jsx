@@ -114,8 +114,8 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
         </span>}
       </span>
       <div className="inline link-url">
-        {customIcon?<IconImage src={customIcon} alt="自选图标"/>:preview&&<SiteIcon item={{url:preview}}/>}
         {address}
+        {customIcon?<IconImage src={customIcon} alt="自选图标"/>:preview&&<SiteIcon item={{url:preview}}/>}
       </div>
     </div>}
     {!quick&&<>
@@ -143,8 +143,8 @@ function Group({item,col=0}) {
       else d.boards.find(b=>b.id===active).columns[column].push({id:uid(),name:name.trim(),links:[]})
     }))close()
   }
-  return <Modal title={item?'模块设置':'添加模块'}><form className="form" onSubmit={submit}>
-    <Field label="模块名称"><input required maxLength={64} data-focus value={name} placeholder="输入模块名称" onChange={e=>set(e.target.value)}/></Field>
+  return <Modal centered title={item?'模块设置':'添加模块'}><form className="form" onSubmit={submit}>
+    <Field label="模块名称"><input required maxLength={64} value={name} placeholder="输入模块名称" onChange={e=>set(e.target.value)}/></Field>
     {!item&&<div className="field"><span>模块位置</span><div className="positions">
       {[0,1,2,3,4].map(i=><button type="button" key={i} aria-pressed={i===column} onClick={()=>position(i)}>列{i+1}</button>)}
     </div></div>}
@@ -166,7 +166,7 @@ function Move({kind,item}) {
       else transfer(locate(d,item.id),d.boards.find(b=>b.id===board).columns[+dest],item.id)
     })){close();notify('已移动到目标位置')}
   }
-  return <Modal title={'移动'+(isLink?'链接':'模块')}><form className="form" onSubmit={submit}>
+  return <Modal centered title={'移动'+(isLink?'链接':'模块')}><form className="form" onSubmit={submit}>
     <p>{item.name}</p><Field label="移至"><select value={board} onChange={e=>{setBoard(e.target.value);setDest('')}}>
       {data.boards.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
       {isLink&&<option value="inbox">收集箱</option>}</select></Field>
@@ -431,7 +431,7 @@ function Password() {
   }
   return <Modal title="修改密码">
     <form className="form password" onSubmit={submit}>
-      <Field label="旧密码"><input name="password" required data-focus type="password" placeholder="输入旧密码" autoComplete="current-password" maxLength={256}/></Field>
+      <Field label="旧密码"><input name="password" required type="password" placeholder="输入旧密码" autoComplete="current-password" maxLength={256}/></Field>
       <Field label="新密码"><input name="next" required type="password" placeholder="输入新密码（至少 12 位）" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
       <Field label="确认密码"><input name="repeat" required type="password" placeholder="再次输入新密码" minLength={12} maxLength={256} autoComplete="new-password"/></Field>
       <Problem text={problem}/>
@@ -469,7 +469,7 @@ export function Editor({modal}) {
   const {data}=useUI()
   switch(modal.type) {
     case 'group':return <Group {...modal}/>
-    case 'link':return <Modal title={modal.item?'编辑链接':'添加链接到： '+(modal.group==='inbox'?'收集箱':groups(data).find(g=>g.id===modal.group)?.name)}><LinkFields {...modal}/></Modal>
+    case 'link':return <Modal centered title={modal.item?'编辑链接':'添加链接到： '+(modal.group==='inbox'?'收集箱':groups(data).find(g=>g.id===modal.group)?.name)}><LinkFields {...modal}/></Modal>
     case 'move':return <Move {...modal}/>
     case 'prefs':return <Preferences/>
     case 'engines':

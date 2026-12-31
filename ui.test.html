@@ -102,7 +102,7 @@ async function checkHtml(){
     URL.createObjectURL=blob=>{exported=blob;return create(blob)}
     HTMLAnchorElement.prototype.click=()=>{}
     await openMenu('数据导出')
-    await hit('.export>.primary')
+    await hit('.export>.btn')
     await closeModal()
   }finally{
     URL.createObjectURL=create
@@ -116,6 +116,22 @@ async function checkHtml(){
 async function run(){
   await wait(()=>$('article'),'未加载测试工作区')
   const desktop=innerWidth>680&&innerHeight>=640
+  if(desktop){
+    for(const handle of ['.card-head .handle','.row .handle']){
+      const node=$(handle),r=node.getBoundingClientRect()
+      const pointer=(name,delta)=>node.dispatchEvent(new PointerEvent(name,{
+        clientX:r.x+10+delta,clientY:r.y+10,isPrimary:true,bubbles:true,cancelable:true
+      }))
+      pointer('pointerdown',0)
+      pointer('pointermove',20)
+      await frame()
+      check($('.ghost')&&$('.drag-slot')&&!$('[data-insert]'),'拖动实时预览 '+handle)
+      key(document,'Escape')
+      pointer('pointerup',20)
+      await frame()
+      check(!$('.ghost,.drag-slot,[data-moving],[data-drag-source],dialog'),'Esc 取消拖动并复原 '+handle)
+    }
+  }
   for(const [selector,label] of [['.row .more','删除链接'],['.card-head .more','删除模块']]){
     await hit(selector)
     const before=$('.popup').offsetHeight
@@ -132,6 +148,20 @@ async function run(){
   check($('main').offsetWidth===width,'侧栏不压缩首页')
   await hit('aside [aria-label="删除链接"]')
   await confirmStyle('inbox',20)
+  if(desktop){
+    const handle=$('aside .handle')
+    const r=handle.getBoundingClientRect(),dest=$('.card-links').getBoundingClientRect()
+    const drag=(type,box)=>handle.dispatchEvent(new PointerEvent(type,{
+      clientX:box.left+10,clientY:box.top+10,isPrimary:true,bubbles:true,cancelable:true
+    }))
+    drag('pointerdown',r)
+    drag('pointermove',dest)
+    await frame()
+    check($('.card-links .drag-slot')&&!$('.drag-slot :is(.inbox-tools,small.truncate)'),'收集箱拖入模块使用普通链接预览')
+    key(document,'Escape')
+    await frame()
+    check($('aside .row').offsetHeight>0&&!$('.drag-slot'),'取消后收集箱复原')
+  }
   await hit('[aria-label="收起收集箱"]')
   for(const [menu,name] of [['面板管理','面板'],['搜索引擎','搜索引擎']]){
     await openMenu(menu)
@@ -157,12 +187,19 @@ async function run(){
   await hit('.new-module')
   await hit('.positions button:last-child')
   check($('.positions button:last-child').ariaPressed==='true','选择第五列')
-  if(desktop)check($('dialog').offsetHeight===353,'添加模块高度')
+  if(desktop){
+    const r=$('dialog').getBoundingClientRect()
+    check(r.height===353&&Math.abs(r.top+r.bottom-innerHeight)<=1,'添加模块居中')
+  }
   await closeModal()
   await hit('.row .more')
   await menuItem('编辑链接')
   check(!!$('.link-url .siteicon'),'编辑时显示图标')
-  if(desktop)check($('dialog').offsetHeight===491,'链接表单高度')
+  if(desktop){
+    const r=$('dialog').getBoundingClientRect()
+    check(r.height===491&&Math.abs(r.top+r.bottom-innerHeight)<=1,'编辑链接居中')
+    check($('.link-url .siteicon').getBoundingClientRect().left>=$('.link-url input').getBoundingClientRect().right,'图标位于地址右侧')
+  }
   await closeModal()
   for(const menu of ['数据导入','数据导出','修改密码']){
     await openMenu(menu)
