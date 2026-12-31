@@ -72,6 +72,15 @@ test('含图标的本站 JSON 可以无损恢复，HTML 导出包含备注和图
   assert.match(exportText(d,true,false),/<DD>备注/)
   assert.ok(!exportText(d,false,false).includes('favicon.ico'))
 })
+test('浏览器书签通过文件夹属性保留空面板、同名收集箱和列位置',()=>{
+  const d=initialState()
+  d.boards.push({name:'收集箱',columns:[[],[],[],[],[]]})
+  d.boards.push({name:'测试',columns:[[],[],[],[],[{name:'末列',links:[]}]]})
+  const html=exportText(d,true,false)
+  assert.match(html,/<H3 DATA-STARTAB="board">收集箱<\/H3>/)
+  assert.match(html,/<H3 DATA-STARTAB="column-4">末列<\/H3>/)
+  assert.match(html,/<H3 DATA-STARTAB="inbox">收集箱<\/H3>/)
+})
 test('自选图标只接受 PNG 数据，JSON 备份可还原，不能被替换成远程请求',()=>{
   const d=combine(newWorkspace(),parseFile(JSON.stringify(example())))
   const link=groups(d)[0].links[0]

@@ -58,7 +58,7 @@ function fromHtml(text){
     for(const el of dl.children){
       if(el.tagName==='DT'){
         const a=el.querySelector(':scope > a'),h=el.querySelector(':scope > h3')
-        if(h){folder=h.textContent.trim();last=null}
+        if(h){folder=h;last=null}
         if(a){
           const when=Number(a.getAttribute('add_date'))*1000
           last={title:a.textContent,url:a.getAttribute('href'),createAt:when>0&&when<8640000000000000?new Date(when).toISOString():''}
@@ -67,7 +67,10 @@ function fromHtml(text){
       }
       if(el.tagName==='DD'&&last)last.remark=el.firstChild?.textContent
       const child=el.tagName==='DL'?el:el.querySelector(':scope > dl')
-      if(child){folders.push({title:folder||'书签',...tree(child,depth+1)});folder=null;last=null}
+      if(child){
+        folders.push({title:folder?.textContent.trim()||'书签',role:folder?.dataset.startab,...tree(child,depth+1)})
+        folder=null;last=null
+      }
     }
     return {items,folders}
   }
@@ -76,26 +79,37 @@ function fromHtml(text){
     dashboard.push(b)
     return b
   }
-  function flatten(board,folder,prefix=''){
+  function flatten(board,folder,prefix='',keepColumn=false){
     const title=prefix+folder.title
     if(folder.items.length||!folder.folders.length){
-      const counts=board.modules.map(col=>col.reduce((n,m)=>n+m.data.length+1,0))
-      board.modules[counts.indexOf(Math.min(...counts))].push({title,data:folder.items})
+      const column=keepColumn&&/^column-([0-4])$/.exec(folder.role)
+      let index
+      if(column)index=Number(column[1])
+      else{
+        const counts=board.modules.map(col=>col.reduce((n,m)=>n+m.data.length+1,0))
+        index=counts.indexOf(Math.min(...counts))
+      }
+      board.modules[index].push({title,data:folder.items})
     }
     for(const f of folder.folders)flatten(board,f,title+' / ')
   }
   const all=tree(root)
-  if(!root.querySelector('a[href]'))invalid()
+  // Older StarTab exports identify the inbox by its final position and name.
+  // In generic browser files, keep the existing loose-folder import behavior.
+  const legacy=template.content.querySelector('h1')?.textContent.trim()==='StarTab书签'
+    &&all.folders.at(-1)?.title==='收集箱'&&!all.folders.some(f=>f.role)
+  if(!root.querySelector('a[href]')&&!legacy&&!all.folders.some(f=>f.role==='board'))invalid()
   let general
   const loose=f=>flatten(general??=panel('导入的书签'),f)
   if(all.items.length)loose({title:'书签',items:all.items,folders:[]})
   for(const f of all.folders){
-    if(f.title==='收集箱'&&!f.folders.length)collect.push(...f.items)
-    else if(!f.folders.length)loose(f)
+    const board=f.role==='board'||(legacy&&f!==all.folders.at(-1))
+    if(!board&&!f.folders.length&&(f.role==='inbox'||f.title==='收集箱'))collect.push(...f.items)
+    else if(!board&&!f.folders.length)loose(f)
     else {
       const b=panel(f.title)
       if(f.items.length)flatten(b,{title:f.title,items:f.items,folders:[]})
-      f.folders.forEach(sub=>flatten(b,sub))
+      f.folders.forEach(sub=>flatten(b,sub,'',board))
     }
   }
   return fromOriginal({dashboard,collect},'浏览器书签 HTML')

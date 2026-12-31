@@ -127,7 +127,7 @@ export function declaredIcon(href,base) {
 export function bookmarkHtml(data,withIcons=false) {
   const lines = ['<!DOCTYPE NETSCAPE-Bookmark-file-1>', '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
     '<TITLE>StarTab书签</TITLE>', '<H1>StarTab书签</H1>', '<DL><p>']
-  const open = name => lines.push('<DT><H3>'+escape(name)+'</H3>', '<DL><p>')
+  const open = (name,role) => lines.push('<DT><H3 DATA-STARTAB="'+role+'">'+escape(name)+'</H3>', '<DL><p>')
   const close = () => lines.push('</DL><p>')
   const link = l => {
     const url=withIcons&&(l.customIcon||iconUrl(l))
@@ -137,11 +137,13 @@ export function bookmarkHtml(data,withIcons=false) {
     if (l.note) lines.push('<DD>'+escape(l.note))
   }
   for (const b of data.boards) {
-    open(b.name)
-    for (const g of b.columns.flat()) { open(g.name);g.links.forEach(link);close() }
+    open(b.name,'board')
+    for (const [column,items] of b.columns.entries()) {
+      for (const g of items) { open(g.name,'column-'+column);g.links.forEach(link);close() }
+    }
     close()
   }
-  open('收集箱'); data.inbox.forEach(link);close();close()
+  open('收集箱','inbox'); data.inbox.forEach(link);close();close()
   return lines.join('\n')
 }
 
