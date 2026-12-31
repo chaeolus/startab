@@ -8,7 +8,7 @@ import { addEngines, engines, suggestions } from './catalog.js'
 import { iconPng } from './favicons.js'
 import { ImportDialog, ExportDialog, download } from './transfer.jsx'
 import { api, edit, login, load, snapshot, switchBoard, resolveConflict } from './store.js'
-import { useUI, IconButton, Handle, SiteIcon, Modal, Actions } from './ui.jsx'
+import { useUI, IconButton, Handle, SiteIcon, IconImage, Modal, Actions } from './ui.jsx'
 
 function Field({label,children}) {
   return <label className="field"><span>{label}</span>{children}</label>
@@ -22,7 +22,16 @@ function fail(e){return e.name==='TimeoutError'?'连接超时，请稍后再试'
 // Decode locally and save only the small thumbnail, with no original metadata.
 async function thumbnail(file){
   if(file.size>5*1024*1024)throw Error('请选择 5 MB 以内的图标')
-  if(!/\.(ico|png|jpe?g|webp)$/i.test(file.name))throw Error('请选择 ICO、PNG、JPEG 或 WebP 文件')
+  if(/\.svg$/i.test(file.name)){
+    // Decode in image mode only. SVG markup never enters the document or storage.
+    try{
+      const image=new Image()
+      image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await file.text())
+      await image.decode()
+      return iconPng(image)
+    }catch{throw Error('无法读取这张 SVG 图标')}
+  }
+  if(!/\.(ico|png|jpe?g|webp)$/i.test(file.name))throw Error('请选择 ICO、SVG、PNG、JPEG 或 WebP 文件')
   const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片')})
   try{return iconPng(bitmap)}finally{bitmap.close()}
 }
@@ -91,10 +100,10 @@ export function LinkFields({item,group,quick,initialUrl=''}) {
     </div>:<div className="field">
       <span className="link-address">地址
         {item&&<span className="icon-picker">
-          {customIcon&&<><img src={customIcon} alt="自选图标" width="16" height="16"/>
+          {customIcon&&<><IconImage src={customIcon} alt="自选图标"/>
             <button type="button" disabled={reading} onClick={()=>setIcon(undefined)}>恢复自动</button></>}
           <button type="button" disabled={reading} onClick={()=>picker.current.click()}>{customIcon?'更换图标':'选择本地图标'}</button>
-          <input hidden ref={picker} type="file" accept=".ico,.png,.jpg,.jpeg,.webp" aria-label="图标文件" onChange={selectIcon}/>
+          <input hidden ref={picker} type="file" accept=".ico,.svg,.png,.jpg,.jpeg,.webp" aria-label="图标文件" onChange={selectIcon}/>
         </span>}
       </span>{address}
     </div>}

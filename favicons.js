@@ -7,6 +7,23 @@ export function redirectTarget(location,base){
   return next&&host(next)===host(base)?next:''
 }
 
+// A tab icon with the right size wins over a generic root file or touch tile.
+// For equivalent declarations use the last one, as browsers do.
+export function rankIcons(entries,root){
+  function priority({url,sizes,type,touch,implicit}){
+    if(touch)return 5
+    if(implicit)return 4
+    const hints=(sizes||'').toLowerCase().split(/\s+/)
+    if(hints.includes('32x32')||hints.includes('any')||type==='image/svg+xml'||/\.svg(?:\?|$)/i.test(url))return 0
+    if(hints.includes('16x16'))return 1
+    return sizes?3:2
+  }
+  const sorted=[...entries].reverse()
+  if(root)sorted.push({url:root,implicit:true})
+  sorted.sort((a,b)=>priority(a)-priority(b))
+  return [...new Set(sorted.map(entry=>entry.url))].slice(0,3)
+}
+
 // No saved link, path or query is passed to lookup. Non-standard ports
 // never leave the browser's direct branch.
 export async function resolveIcon(src,allowBackup,load,lookup){
@@ -25,12 +42,11 @@ export async function resolveIcon(src,allowBackup,load,lookup){
   async function candidates(provider){
     try{return await lookup(hostname,provider)}catch{return []}
   }
-  if(await tryImages([src]))return src
   if(!port){
     const declared=await tryImages((await candidates()).slice(0,3))
     if(declared)return declared
   }
-  const common=await tryImages([origin+'/favicon.png',origin+'/apple-touch-icon.png'])
+  const common=await tryImages([src,origin+'/favicon.png',origin+'/apple-touch-icon.png'])
   if(common||port||!allowBackup)return common
   for(const provider of ['google','duckduckgo']){
     const result=await tryImages(await candidates(provider))
@@ -65,12 +81,12 @@ async function imageData(res,site=false){
 export async function siteIcon(host,discover,request=fetch){
   if(!publicHost(host))return {}
   const src='https://'+host+'/favicon.ico'
-  const timeout=AbortSignal.timeout(6000)
+  const timeout=AbortSignal.timeout(9500)
   let image='',declared=[]
   await resolveIcon(src,false,async url=>{
     if(timeout.aborted||!declaredIcon(url,src))return false
     try{
-      const options={redirect:'manual',signal:AbortSignal.any([timeout,AbortSignal.timeout(2200)]),
+      const options={redirect:'manual',signal:AbortSignal.any([timeout,AbortSignal.timeout(3000)]),
         headers:{accept:'image/*','user-agent':'StarTab/1.0 (favicon lookup)'}}
       let res=await request(url,options)
       if(res.status>=300&&res.status<400){
@@ -119,4 +135,21 @@ export function iconPng(bitmap){
 export function validThumbnail(image){
   return typeof image==='string'&&image.length<=7500
     &&/^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAg[A-Za-z0-9+/]+={0,2}$/.test(image)
+}
+
+// Only flat, nearly white or black artwork with a transparent background
+// may follow the theme. Preserve multicolour logos and opaque tiles.
+export function monochromeIcon(pixels){
+  let transparent=0,light=false,dark=false
+  for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i+3]<16){transparent++;continue}
+    const min=Math.min(pixels[i],pixels[i+1],pixels[i+2])
+    const max=Math.max(pixels[i],pixels[i+1],pixels[i+2])
+    if(max-min>20)return false
+    if(min>=220)light=true
+    else if(max<=48)dark=true
+    else return false
+    if(light&&dark)return false
+  }
+  return (light||dark)&&transparent>=pixels.length/40
 }

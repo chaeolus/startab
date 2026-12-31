@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers'
 import { normalize, publicHost, declaredIcon, validate } from './model.js'
-import {redirectTarget,lookupIcon,siteIcon,validThumbnail} from './favicons.js'
+import {redirectTarget,lookupIcon,siteIcon,validThumbnail,rankIcons} from './favicons.js'
 
 const enc = new TextEncoder()
 const lifetime = 30*24*3600
+const iconVersion='v2-'
 const bytes = value => enc.encode(value)
 const digest = text => crypto.subtle.digest('SHA-256', bytes(text))
 const hex = buffer => Array.from(new Uint8Array(buffer), b=>b.toString(16).padStart(2,'0')).join('')
@@ -64,7 +65,7 @@ async function titles(input) {
 async function discoverIcons(host) {
   try{
     let base='https://'+host+'/'
-    const options={redirect:'manual',signal:AbortSignal.timeout(3000),
+    const options={redirect:'manual',signal:AbortSignal.timeout(5000),
       headers:{accept:'text/html','user-agent':'StarTab/1.0 (favicon lookup)'}}
     let res=await fetch(base,options)
     for(let i=0;i<2&&res.status>=300&&res.status<400;i++){
@@ -79,17 +80,18 @@ async function discoverIcons(host) {
       return []
     }
     const html=await bounded(res.body,131072,true)
-    const standard=new Set(),touch=new Set()
+    const entries=[]
     await new HTMLRewriter().on('base[href]',{element(el){
       base=redirectTarget(el.getAttribute('href'),base)||base
     }}).on('link[rel][href]',{element(el){
       const rel=el.getAttribute('rel').toLowerCase().trim().split(/\s+/)
       const url=declaredIcon(el.getAttribute('href'),base)
-      if(!url||url==='https://'+host+'/favicon.ico')return
-      if(rel.includes('icon'))standard.add(url)
-      else if(rel.includes('apple-touch-icon')||rel.includes('apple-touch-icon-precomposed'))touch.add(url)
+      if(!url||entries.length>=64)return
+      const touch=rel.includes('apple-touch-icon')||rel.includes('apple-touch-icon-precomposed')
+      if(rel.includes('icon')||touch)entries.push({url,touch,
+        sizes:el.getAttribute('sizes'),type:el.getAttribute('type')})
     }}).transform(new Response(html,{headers:{'content-type':'text/html;charset=utf-8'}})).text()
-    return [...new Set([...standard,...touch])].slice(0,4)
+    return rankIcons(entries,'https://'+host+'/favicon.ico')
   }catch{return []}
 }
 
@@ -115,7 +117,9 @@ export class Account extends DurableObject {
     const now=Date.now()
     if(!this.icons){
       const rows=this.sql.exec('SELECT host,id,backup,expires FROM favicons WHERE expires>? ORDER BY expires',now)
-      this.icons=new Map(Array.from(rows,r=>[r.host,{id:r.id,backup:!!r.backup,expires:r.expires}]))
+      this.icons=new Map(Array.from(rows,r=>[r.host,{
+        id:r.id,backup:!!r.backup,expires:r.expires,refresh:!r.id.startsWith(iconVersion)
+      }]))
     }
     for(const [host,entry] of this.icons){
       if(entry.expires>now)break
@@ -125,10 +129,10 @@ export class Account extends DurableObject {
   }
   saveIcon({host,image,backup}){
     if(!publicHost(host)||typeof backup!=='boolean'||!validThumbnail(image))return error('图标格式无效')
-    const now=Date.now(),id=crypto.randomUUID(),expires=now+30*86400000
+    const now=Date.now(),id=iconVersion+crypto.randomUUID(),expires=now+30*86400000
     const icons=this.iconIndex(),current=icons.get(host)
     // A late backup response must not replace a usable site icon.
-    if(current&&(!current.backup||backup))return json(current)
+    if(current&&!current.refresh&&(!current.backup||backup))return json(current)
     const oldest=!current&&icons.size>=2048?icons.keys().next().value:null
     this.ctx.storage.transactionSync(()=>{
       this.sql.exec('DELETE FROM favicons WHERE expires<=?',now)

@@ -3,7 +3,7 @@ import { X, Check, ChevronRight, Globe } from 'lucide-react'
 import { GripIcon } from './icons.jsx'
 import { iconUrl, transfer, locate, findLink, linkList } from './model.js'
 import { api, switchBoard, snapshot } from './store.js'
-import { resolveIcon, iconPng } from './favicons.js'
+import { resolveIcon, iconPng, monochromeIcon } from './favicons.js'
 
 export const UI=createContext(null)
 export const useUI=()=>useContext(UI)
@@ -36,16 +36,21 @@ async function loadIcon(src,backup){
   const view=snapshot()
   if(!view.signedIn)return ''
   const cached=view.iconIndex?.[host]
+  let previous=null
   if(cached?.expires>Date.now()&&(!cached.backup||backup)){
     try{
       const {image}=await api('icons/'+cached.id)
-      if(await probe(image))return image
+      previous=await probe(image)
+      if(previous&&!cached.refresh)return image
     }catch(e){if(e.status!==404)return ''}
   }
   if(!snapshot().signedIn)return ''
   const site=await api('icons',{host,provider:'site'}).catch(()=>null)
-  let decoded=site?.image&&await probe(site.image)
-  const fromBackup=!decoded
+  const fresh=site?.image&&await probe(site.image)
+  // Keep a working thumbnail if revalidating an older cache entry fails.
+  if(!site&&previous)return previous.src
+  let decoded=fresh||previous
+  const fromBackup=!fresh&&(!previous||cached.backup)
   if(!decoded){
     // Some sites only permit a normal browser request. Keep that path usable
     // even when its cross-origin pixels cannot be saved to a canvas.
@@ -61,7 +66,7 @@ async function loadIcon(src,backup){
     if(!url||!url.startsWith('data:'))return url
   }
   try{
-    const image=iconPng(decoded)
+    const image=decoded===previous?previous.src:iconPng(decoded)
     if(snapshot().signedIn)await api('icons/cache',{host,backup:fromBackup,image})
     return image
   }catch{return decoded.src}
@@ -79,6 +84,25 @@ function sharedIcon(src,backup){
   if(lookups.size>=512)lookups.delete(lookups.keys().next().value)
   lookups.set(key,entry)
   return entry.promise
+}
+
+// Check the thumbnail on display, including icons saved by earlier versions.
+// Remote images may be cross-origin, so never try to read their pixels.
+function detectTone(e){
+  const img=e.currentTarget
+  img.removeAttribute('data-mono')
+  if(!img.currentSrc.startsWith('data:image/png;'))return
+  try{
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=32
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage(img,0,0,32,32)
+    if(monochromeIcon(ctx.getImageData(0,0,32,32).data))img.setAttribute('data-mono','')
+  }catch{}
+}
+
+export function IconImage(props){
+  return <img className="siteicon" alt="" referrerPolicy="no-referrer" onLoad={detectTone} {...props}/>
 }
 
 function Favicon({src,backup}){
@@ -99,14 +123,14 @@ function Favicon({src,backup}){
     }else start()
     return ()=>{active=false;observer?.disconnect()}
   },[src,backup])
-  return current?<img className="siteicon" src={current} referrerPolicy="no-referrer" alt=""
+  return current?<IconImage src={current}
     onError={()=>{lookups.delete(src+':'+backup);set('')}}/>
     :<Globe ref={placeholder} className="siteicon" size={16} aria-hidden="true"/>
 }
 
 export function SiteIcon({item}) {
   const {data}=useUI()
-  if(item.customIcon)return <img className="siteicon" src={item.customIcon} alt=""/>
+  if(item.customIcon)return <IconImage src={item.customIcon}/>
   const src=iconUrl(item)
   return <Favicon key={src+':'+data.prefs.icons} src={src} backup={data.prefs.icons}/>
 }

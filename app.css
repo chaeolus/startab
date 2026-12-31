@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --icon-tone:10%;
   --bg:#f7f8fa; --paper:#fff; --head:#fafbfc; --ink:#161d2a; --dim:#6a727f; --faint:#9da4ad;
   --rule:#e6e8ed; --hover:#f1f3f8; --input:#eaecf0; --accent:#5469cf; --blue:#5266c6;
   --tint:#e9eeff; --danger:#c54040; --shadow:0 1px 3px #0f172a1a,0 0 0 1px #10182808;
@@ -10,8 +11,8 @@
   --inner:inset 0 2px 4px #0000000d;
   font:16px/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
 }
-:root[data-theme=dark] { color-scheme:dark }
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){ color-scheme:dark }}
+:root[data-theme=dark] { color-scheme:dark; --icon-tone:90% }
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){ color-scheme:dark; --icon-tone:90% }}
 @supports (color:light-dark(black,white)){
   :root {
     --bg:light-dark(#f7f8fa,#191a1b); --paper:light-dark(#fff,#212223); --head:light-dark(#fafbfc,#242527);
@@ -120,6 +121,8 @@ body:not([data-moving]) .row a:hover .link-text>span {color:light-dark(#2857c7,#
 body:not([data-moving]) .row a:hover .link-text small:not(.truncate){opacity:.85;transform:scale(1.026)}
 .siteicon {display:inline-block;width:16px;height:16px;border-radius:3px;flex:none;object-fit:contain;vertical-align:middle}
 img.siteicon {filter:drop-shadow(0 0 0.7px light-dark(transparent,#fffb))}
+img.siteicon[data-mono] {filter:brightness(0) invert(var(--icon-tone))}
+img.siteicon:not([src^="data:"]) {filter:drop-shadow(0 0 0.7px light-dark(#0006,#fffb))}
 svg.siteicon {color:var(--faint)}
 .row .siteicon {margin-top:2px}
 .handle {cursor:grab;touch-action:none;user-select:none}
