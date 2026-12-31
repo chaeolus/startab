@@ -41,6 +41,7 @@ function SearchBox() {
     setShow(false);input.current.focus()
   }
   function visit(url,blank){
+    if(box.current.contains(document.activeElement))document.activeElement.blur()
     if(blank) window.open(url,'_blank','noopener,noreferrer')
     else location.assign(url)
     setShow(false);setQ('');setIndex(-1)
@@ -143,6 +144,9 @@ function LinkRow({item,group}) {
     })
   }
   const modify=()=>open('link',{group,item})
+  function releaseFocus(e){
+    if(e.button===0||e.button===1)e.currentTarget.blur()
+  }
   function actions(e) {
     menu(e,[['编辑链接',SquarePen,modify],
       ['复制网址',Copy,async()=>{try{await navigator.clipboard.writeText(item.url);notify('网址已复制')}catch{notify('浏览器未允许复制')}}],
@@ -151,7 +155,8 @@ function LinkRow({item,group}) {
   }
   return <div className={'row'+(inbox?' collected':'')} data-drop="link" data-dest={group} data-item={item.id}>
     <Handle item={item} kind="link" onClick={()=>open('move',{item,kind:'link'})}/>
-    <a href={item.url} target={newWindow?'_blank':'_self'} rel="noreferrer" title={item.name+(item.note&&notes==='hover'?'\n'+item.note:'')+'\n'+item.url}>
+    <a href={item.url} target={newWindow?'_blank':'_self'} rel="noreferrer" onClick={releaseFocus} onAuxClick={releaseFocus}
+      title={item.name+(item.note&&notes==='hover'?'\n'+item.note:'')+'\n'+item.url}>
       <SiteIcon item={item}/>
       <span className="link-text"><span className={singleLine?'truncate':''}>{item.name}</span>
         {item.note&&notes==='always'&&<small>{item.note}</small>}
