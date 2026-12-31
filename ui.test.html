@@ -26,7 +26,7 @@ const remote={
     ],
     engines:[{id:'e',name:'站内搜索',url:'https://search.example/?q=%s'},
       {id:'e2',name:'网页搜索',url:'https://web.example/?q=%s'}],
-    inbox:[{id:'i',name:'示例收藏',url:'https://inbox.example/',note:''}]
+    inbox:['i','a','b','c','d'].map((id,i)=>({id,name:i?'收藏 '+id:'示例收藏',url:'https://inbox.example/'+id,note:''}))
   }
 }
 window.fetch=async(path,init)=>{
@@ -117,9 +117,52 @@ async function checkHtml(){
     HTMLAnchorElement.prototype.click=click
   }
   const html=await exported.text()
-  await checkImport(html,[2,1,1,1])
-  await checkImport(html.replace(/ DATA-STARTAB="[^"]*"/g,''),[2,1,1,1])
+  await checkImport(html,[2,1,1,5])
+  await checkImport(html.replace(/ DATA-STARTAB="[^"]*"/g,''),[2,1,1,5])
   await checkImport('<DL><DT><H3>常用</H3><DL><DT><A HREF="https://links.example/">示例</A></DL></DL>',[1,1,1,0])
+}
+async function checkBatch(){
+  const start=remote.revision
+  const all='.inbox-batch input',move='.inbox-batch button',del='.inbox-batch .danger'
+  const rows=()=>document.querySelectorAll('.inbox-option')
+  const choose=async(selector,value)=>{
+    const select=$(selector)
+    select.value=value
+    select.dispatchEvent(new Event('change',{bubbles:true}))
+    await frame()
+  }
+  await hit('.inbox-select')
+  check($(move).disabled&&$(del).disabled&&rows().length===4,'未选择时禁用批量操作')
+  check(!$('aside .handle,aside .row a,aside .inbox-tools'),'多选时停用拖动和单条链接操作')
+  fits('.inbox-batch')
+  await hit(all)
+  check($('.side-top small').innerText.includes('4')&&$(all).checked,'收集箱全选')
+  await hit(all)
+  check($(move).disabled&&!$(all).checked,'取消全选')
+  await hit(rows()[2].querySelector('.link-text'))
+  await hit(rows()[0])
+  check($(all).indeterminate&&$('.side-top small').innerText.includes('2'),'整行点选和部分选中')
+  await hit(del)
+  check($('dialog strong').innerText==='2','删除确认显示数量')
+  await hit('dialog .actions button[type=button]')
+  check(remote.revision===start&&document.querySelectorAll('.inbox-option input:checked').length===2,'取消删除保留勾选且不保存')
+  await hit(move)
+  check(!$('dialog option[value=inbox]')&&$('dialog button[type=submit]').disabled,'不能移回收集箱或未选择的模块')
+  await choose('dialog select[required]','g')
+  await choose('dialog select','b2')
+  check($('dialog button[type=submit]').disabled,'切换到空面板清除原目标')
+  await choose('dialog select','b1')
+  await choose('dialog select[required]','g')
+  await hit('dialog button[type=submit]')
+  await wait(()=>remote.revision>start,'批量移动保存')
+  check(remote.revision===start+1&&remote.data.boards[0].columns[0][0].links.map(l=>l.id).join()==='i,a,c','一次保存并按列表顺序追加')
+  check(!$('.inbox-batch')&&remote.data.inbox.map(l=>l.id).join()==='b,d','移动后保留未选链接')
+  await hit('.inbox-select')
+  await hit(all)
+  await hit(del)
+  await hit('dialog .actions button[type=submit]')
+  await wait(()=>!remote.data.inbox.length,'批量删除保存')
+  check(remote.revision===start+2&&$('aside .zero')&&$('.inbox-select').disabled&&!$('.inbox-batch'),'清空后退出多选')
 }
 async function run(){
   await wait(()=>$('article'),'未加载测试工作区')
@@ -178,6 +221,11 @@ async function run(){
   await closeModal()
   await hit('aside [aria-label="删除链接"]')
   await confirmStyle('inbox',20)
+  await hit('aside [aria-label="删除链接"]')
+  await hit('.inbox-select')
+  await hit('.inbox-option')
+  await hit('.inbox-select')
+  check(!$('.inbox-batch,.delete-confirm')&&$('aside .handle')&&remote.revision===1,'取消多选恢复普通收集箱并清除旧确认')
   if(desktop){
     const handle=$('aside .handle')
     const r=handle.getBoundingClientRect(),dest=$('.card-links').getBoundingClientRect()
@@ -284,7 +332,7 @@ async function run(){
   await menuItem('删除链接')
   await hit('button[aria-label="确认删除"]')
   await wait(()=>remote.data.boards[0].columns[0][0].links.length===0,'删除链接并保存')
-  check(!$('.row')&&$('.card-links .empty')&&remote.data.inbox.length===1,'删除后显示空模块且保留收集箱')
+  check(!$('.row')&&$('.card-links .empty')&&remote.data.inbox.length===5,'删除后显示空模块且保留收集箱')
   await hit('[aria-label="收集箱"]')
   await hit(inboxMove)
   const destination=$('dialog select[required]')
@@ -292,9 +340,10 @@ async function run(){
   destination.dispatchEvent(new Event('change',{bubbles:true}))
   await frame()
   await hit('dialog button[type=submit]')
-  await wait(()=>!remote.data.inbox.length,'移动后收集箱清空')
+  await wait(()=>remote.data.inbox.length===4,'移动单条收集箱链接')
   check(remote.data.boards[0].columns[0][0].links[0]?.id==='i'&&$('.card-links .row')?.dataset.item==='i','收集箱链接已保存到所选模块')
-  if($('aside'))await hit('[aria-label="收起收集箱"]')
+  await checkBatch()
+  await hit('[aria-label="收起收集箱"]')
   await openMenu('退出登录')
   await wait(()=>$('.login-page'),'返回登录页面')
   await wait(()=>document.documentElement.dataset.theme==='system','退出登录后使用系统主题')

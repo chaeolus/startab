@@ -3,7 +3,7 @@ import { EditIcon as SquarePen, DeleteIcon as Trash2, MoreIcon as MoreHorizontal
   EnterIcon as CornerDownLeft, ConfirmIcon, BackIcon } from './icons.jsx'
 import { Plus, ArrowUp, ArrowDown, ChevronDown,
   LoaderCircle, Download, Globe, Eye, EyeOff } from 'lucide-react'
-import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem,
+import { uid, normalize, groups, addItem, locate, transfer, linkList, findLink, removeItem, takeInboxLinks, moveInboxLinks,
 } from './model.js'
 import { addEngines, engines, suggestions } from './catalog.js'
 import { iconPng } from './favicons.js'
@@ -152,7 +152,23 @@ function Group({item,col=0}) {
   </form></Modal>
 }
 
-function Move({kind,item}) {
+function DeleteInbox({ids,onDone}) {
+  const {change,close,notify}=useUI()
+  function submit(e){
+    e.preventDefault()
+    if(change(d=>takeInboxLinks(d,ids))){
+      close()
+      onDone()
+      notify('已删除 '+ids.length+' 条链接')
+    }
+  }
+  return <Modal centered title="批量删除"><form className="form" onSubmit={submit}>
+    <p>确定从收集箱删除选中的 <strong>{ids.length}</strong> 条链接吗？删除后无法恢复。</p>
+    <Actions label="确认删除" alarm/>
+  </form></Modal>
+}
+
+function Move({kind,item,inboxIds,onDone}) {
   const {data,active,close,notify,change}=useUI()
   const isLink=kind==='link'
   const [board,setBoard]=useState(active??'inbox')
@@ -162,14 +178,20 @@ function Move({kind,item}) {
   function submit(e) {
     e.preventDefault()
     if(change(d=>{
-      if(isLink)transfer(findLink(d,item.id),linkList(d,board==='inbox'?'inbox':dest),item.id)
+      if(inboxIds)moveInboxLinks(d,inboxIds,dest)
+      else if(isLink)transfer(findLink(d,item.id),linkList(d,board==='inbox'?'inbox':dest),item.id)
       else transfer(locate(d,item.id),d.boards.find(b=>b.id===board).columns[+dest],item.id)
-    })){close();notify('已移动到目标位置')}
+    })){
+      close()
+      onDone?.()
+      notify(inboxIds?'已移动 '+inboxIds.length+' 条链接':'已移动到目标位置')
+    }
   }
-  return <Modal centered title={'移动'+(isLink?'链接':'模块')}><form className="form" onSubmit={submit}>
-    <p>{item.name}</p><Field label="移至"><select value={board} onChange={e=>{setBoard(e.target.value);setDest('')}}>
+  return <Modal centered title={inboxIds?'批量移动':'移动'+(isLink?'链接':'模块')}><form className="form" onSubmit={submit}>
+    <p>{inboxIds?'已选中收集箱中的 '+inboxIds.length+' 条链接':item.name}</p>
+    <Field label="移至"><select value={board} onChange={e=>{setBoard(e.target.value);setDest('')}}>
       {data.boards.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
-      {isLink&&<option value="inbox">收集箱</option>}</select></Field>
+      {isLink&&!inboxIds&&<option value="inbox">收集箱</option>}</select></Field>
     {board!=='inbox'&&<Field label={isLink?'模块':'列'}><select value={dest} required onChange={e=>setDest(e.target.value)}>
       <option value="">{options.length?'请选择位置':'请先在面板中创建模块'}</option>
       {options.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></Field>}
@@ -472,6 +494,7 @@ export function Editor({modal}) {
     case 'group':return <Group {...modal}/>
     case 'link':return <Modal centered title={modal.item?'编辑链接':'添加链接到： '+(modal.group==='inbox'?'收集箱':groups(data).find(g=>g.id===modal.group)?.name)}><LinkFields {...modal}/></Modal>
     case 'move':return <Move {...modal}/>
+    case 'deleteInbox':return <DeleteInbox {...modal}/>
     case 'prefs':return <Preferences/>
     case 'engines':
     case 'boards':return <Manager type={modal.type}/>

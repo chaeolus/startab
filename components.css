@@ -20,6 +20,21 @@ body:not([data-moving]) .collected a:hover .link-text>span{color:light-dark(#7c8
 .inbox-tools .icon{position:static;opacity:1;width:auto;height:20px;min-height:20px;font-size:12px;gap:3px;color:var(--dim)}
 .inbox-tools .icon:hover:not(:disabled){background:transparent;color:var(--accent)}
 .inbox-tools .icon svg{width:12px;height:12px}
+.inbox-select{font-size:13px;color:var(--accent);padding:4px;white-space:nowrap}
+.inbox-select:hover:not(:disabled){text-decoration:underline}
+.side-top h2{white-space:nowrap;min-width:0}
+.side-top small{overflow:hidden;text-overflow:ellipsis}
+aside[data-selecting] .quick{display:none}
+.inbox-batch{display:flex;align-items:center;gap:4px;min-height:59px;flex:none;padding:8px;border-bottom:1px solid var(--rule);font-size:13px}
+.inbox-batch .toggle{gap:6px;margin-right:auto;min-height:36px}
+.inbox-batch input:indeterminate{background:linear-gradient(white,white) center/9px 2px no-repeat var(--accent)}
+.inbox-batch button{display:flex;align-items:center;gap:4px;padding:0 6px;min-height:36px;border-radius:4px;color:var(--accent)}
+.inbox-batch .danger{color:var(--danger)}
+.inbox-batch button:hover:not(:disabled),.inbox-option:hover{background:var(--hover)}
+.inbox-option{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;overflow-wrap:anywhere;border-bottom:1px solid var(--rule)}
+.inbox-option input,.inbox-option .siteicon{margin-top:2px}
+.inbox-option:has(:checked){background:var(--tint)}
+.inbox-option .link-text small.truncate{margin:2px 0 0;color:var(--dim);line-height:20px;white-space:nowrap}
 @media(pointer:fine){.searchbar .clear-search{display:none}}
 .delete-confirm {display:flex;align-items:center;font-size:12px;line-height:16px;white-space:nowrap}
 .delete-actions {display:flex;align-items:center;flex:none}

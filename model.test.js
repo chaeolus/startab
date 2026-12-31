@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialState, validate, uid, columns, normalize, groups, publicHost, startBoard,
-  transfer, addItem, removeItem, findLink, linkList, bookmarkHtml, preferences } from './model.js'
+  transfer, takeInboxLinks, moveInboxLinks, addItem, removeItem, findLink, linkList, bookmarkHtml, preferences } from './model.js'
 
 function populated(){
   const d=initialState()
@@ -51,6 +51,35 @@ test('移动书签可跨列、跨面板和收集箱',()=>{
   transfer(d.inbox,linkList(d,target.id),id,target.links[0].id)
   assert.equal(target.links[0].id,id)
   assert.equal(b.columns[1][0],g)
+  validate(d)
+})
+test('批量移动按显示顺序追加至另一面板的指定模块，保留备注、图标和未选链接',()=>{
+  const d=populated()
+  addItem(d,'boards',{name:'阅读'})
+  const target={id:uid(),name:'收藏',links:[groups(d)[0].links.pop()]}
+  d.boards[1].columns[3].push(target)
+  const customIcon='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  const links=['a','b','c','d'].map(id=>({id,url:'https://example.com/',name:id,note:id,customIcon}))
+  d.inbox=links.slice()
+  moveInboxLinks(d,['c','a'],target.id)
+  assert.deepEqual(d.inbox.map(l=>l.id),['b','d'])
+  assert.equal(target.links.length,3)
+  assert.deepEqual(target.links.slice(1).map(l=>[l.id,l.note,l.customIcon]),[['c','c',customIcon],['a','a',customIcon]])
+  validate(d)
+})
+test('批量删除仅影响选中项，过期选择、无效目标和重复选择都不产生部分修改',()=>{
+  const d=populated()
+  d.inbox=['a','b','c'].map(id=>({id,url:'https://example.com/',name:id,note:''}))
+  const before=structuredClone(d)
+  for(const ids of [[],['a','a'],['c','missing']]){
+    assert.throws(()=>takeInboxLinks(d,ids))
+    assert.throws(()=>moveInboxLinks(d,ids,groups(d)[0].id))
+  }
+  for(const dest of ['inbox','missing',undefined])assert.throws(()=>moveInboxLinks(d,['a','b'],dest))
+  assert.deepEqual(d,before)
+  takeInboxLinks(d,['a','c'])
+  assert.deepEqual(d.inbox,[before.inbox[1]])
+  assert.deepEqual(d.boards,before.boards)
   validate(d)
 })
 test('原地排序保留对象；无效目标不丢失书签',()=>{

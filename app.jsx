@@ -142,7 +142,7 @@ function Header({sidebar,toggle}) {
   </header>
 }
 
-function LinkRow({item,group}) {
+function LinkRow({item,group,selected,onSelect}) {
   const {data,open,menu,change,notify}=useUI()
   const {singleLine,notes,newWindow}=data.prefs
   const inbox=group==='inbox'
@@ -163,16 +163,22 @@ function LinkRow({item,group}) {
       ['移动到',ArrowRightLeft,move],
       ['删除链接',Trash2,remove,'confirm']])
   }
+  const title=item.name+(item.note&&notes==='hover'?'\n'+item.note:'')+'\n'+item.url
+  const content=<>
+    <SiteIcon item={item}/>
+    <span className="link-text"><span className={singleLine?'truncate':''}>{item.name}</span>
+      {item.note&&notes==='always'&&<small>{item.note}</small>}
+      {inbox&&<small className="truncate">{new URL(item.url).hostname}</small>}
+    </span>
+  </>
+  if(onSelect)return <label className="inbox-option toggle" title={title}>
+    <input type="checkbox" aria-label={'选择 '+item.name} checked={selected} onChange={()=>onSelect(item.id)}/>
+    {content}
+  </label>
   return <div className={'row'+(inbox?' collected':'')} data-drop="link" data-dest={group} data-item={item.id}>
     <Handle item={item} kind="link" onClick={move}/>
     <a href={item.url} target={newWindow?'_blank':'_self'} rel="noreferrer" onClick={releaseFocus} onAuxClick={releaseFocus}
-      title={item.name+(item.note&&notes==='hover'?'\n'+item.note:'')+'\n'+item.url}>
-      <SiteIcon item={item}/>
-      <span className="link-text"><span className={singleLine?'truncate':''}>{item.name}</span>
-        {item.note&&notes==='always'&&<small>{item.note}</small>}
-        {inbox&&<small className="truncate">{new URL(item.url).hostname}</small>}
-      </span>
-    </a>
+      title={title}>{content}</a>
     {inbox?<div className={'inbox-tools'+(confirm?' confirming':'')}>
       {confirm?<DeleteConfirm variant="inbox" onConfirm={remove} onCancel={()=>ask(false)}/>:<>
         <IconButton label="编辑链接" onClick={modify}><SquarePen size={12}/>编辑</IconButton>
@@ -209,7 +215,21 @@ function Card({group,col}) {
 }
 
 function Sidebar({toggle}) {
-  const {data,notify}=useUI()
+  const {data,notify,open}=useUI()
+  const [selection,setSelection]=useState(null)
+  const selecting=selection!==null
+  const finish=()=>setSelection(null)
+  function select(id){
+    setSelection(previous=>{
+      const next=new Set(previous)
+      if(next.has(id))next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  useEffect(()=>{
+    if(!data.inbox.length)setSelection(null)
+  },[data.inbox.length])
   const dates=new Map()
   for (const item of data.inbox) {
     const date=item.created?new Date(item.created):null
@@ -217,15 +237,32 @@ function Sidebar({toggle}) {
     if(!dates.has(day))dates.set(day,[])
     dates.get(day).push(item)
   }
-  return <aside>
-    <div className="side-top"><h2><Archive size={14}/>收集箱 <small>共{data.inbox.length}条</small></h2>
-      <IconButton label="刷新收集箱" onClick={async()=>{await refresh();notify(snapshot().offline?'云端连接失败':'收集箱已刷新')}}><RefreshCw size={14}/></IconButton>
+  const ids=selecting?[...dates.values()].flatMap(items=>items.filter(l=>selection.has(l.id)).map(l=>l.id)):[]
+  const all=ids.length>0&&ids.length===data.inbox.length
+  function move(){
+    if(!groups(data).length)return notify('请先在面板中创建模块')
+    open('move',{kind:'link',inboxIds:ids,onDone:finish})
+  }
+  return <aside data-selecting={selecting||undefined} onKeyDown={e=>{
+    if(selecting&&e.key==='Escape'){e.stopPropagation();finish()}
+  }}>
+    <div className="side-top"><h2><Archive size={14}/>收集箱 <small aria-live="polite">{selecting?'已选 '+ids.length+' 条':'共'+data.inbox.length+'条'}</small></h2>
+      <button className="inbox-select" disabled={!data.inbox.length} onClick={()=>setSelection(selecting?null:new Set())}>{selecting?'取消':'多选'}</button>
+      {!selecting&&<IconButton label="刷新收集箱" onClick={async()=>{await refresh();notify(snapshot().offline?'云端连接失败':'收集箱已刷新')}}><RefreshCw size={14}/></IconButton>}
       <IconButton label="收起收集箱" onClick={toggle}><ChevronLast size={14}/></IconButton>
     </div>
     <LinkFields group="inbox" quick/>
-    <div className="inbox-list" data-drop="link" data-dest="inbox">
+    {selecting&&<div className="inbox-batch">
+      <label className="toggle"><input type="checkbox" checked={all}
+        ref={el=>{if(el)el.indeterminate=!!ids.length&&!all}}
+        onChange={()=>setSelection(new Set(all?[]:data.inbox.map(l=>l.id)))}/>全选</label>
+      <button disabled={!ids.length} onClick={move}><ArrowRightLeft size={14}/>移动到</button>
+      <button className="danger" disabled={!ids.length} onClick={()=>open('deleteInbox',{ids,onDone:finish})}><Trash2 size={14}/>删除</button>
+    </div>}
+    <div className="inbox-list" data-drop={selecting?undefined:'link'} data-dest="inbox">
       {[...dates].map(([day,items])=><section key={day}><h3>{day} <small>{items.length}条</small></h3>
-        {items.map(l=><LinkRow key={l.id} item={l} group="inbox"/>)}</section>)}
+        {items.map(l=><LinkRow key={(selecting?'select:':'link:')+l.id} item={l} group="inbox"
+          selected={selection?.has(l.id)} onSelect={selecting?select:undefined}/>)}</section>)}
       {!data.inbox.length&&<div className="zero"><Archive size={36}/><p>收集箱是空的</p>输入网址或拖入链接，稍后再整理</div>}
     </div>
   </aside>

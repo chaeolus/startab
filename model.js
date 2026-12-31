@@ -46,6 +46,27 @@ export function transfer(from,to,id,before=null) {
   return true
 }
 
+// Validate the whole selection before changing either list. IDs follow the displayed order.
+export function takeInboxLinks(data,ids) {
+  const byId=new Map(data.inbox.map(link=>[link.id,link]))
+  const selected=new Set(ids)
+  if(!ids.length||selected.size!==ids.length||ids.some(id=>!byId.has(id)))
+    throw Error('收集箱内容已变化，请重新选择')
+  data.inbox=data.inbox.filter(link=>!selected.has(link.id))
+  return ids.map(id=>byId.get(id))
+}
+
+export function moveInboxLinks(data,ids,dest) {
+  const target=groups(data).find(g=>g.id===dest)
+  if(!target)throw Error('请选择有效的目标模块')
+  const links=takeInboxLinks(data,ids)
+  const now=Date.now()
+  for(const link of links){
+    link.created=now
+    target.links.push(link)
+  }
+}
+
 export function addItem(data,type,fields) {
   const id=uid()
   if(type==='boards') {
