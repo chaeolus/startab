@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  LogOut, CloudCheck, CloudOff, LoaderCircle, ArrowRightLeft, X, Plus, Upload
+  LogOut, CloudCheck, CloudOff, LoaderCircle, ArrowRightLeft, X, Plus, Upload, Monitor, Sun, Moon
 } from 'lucide-react'
 import { EnterIcon as CornerDownLeft, InboxIcon as Archive, MenuIcon as Menu, MoreIcon as MoreHorizontal,
   FindIcon as Search, PreferencesIcon as UserRoundCog, PanelIcon as LayoutGrid, PasswordIcon as LockKeyhole,
@@ -100,6 +100,26 @@ function SearchBox() {
   </div>
 }
 
+const themes={system:['跟随系统',Monitor],light:['白天',Sun],dark:['黑夜',Moon]}
+
+function ThemeSwitch(){
+  const {data,menu,change}=useUI()
+  const current=data.prefs.theme
+  const [label,Icon]=themes[current]
+  function choose(e){
+    const button=e.currentTarget
+    menu(e,Object.entries(themes).map(([mode,[name,ModeIcon]])=>[
+      name,ModeIcon,()=>{
+        if(mode!==current)change(d=>{d.prefs.theme=mode})
+        button.focus({preventScroll:true})
+      },mode===current
+    ]))
+  }
+  return <IconButton label={'切换主题 · '+label} className="theme-switch" aria-haspopup="menu" onClick={choose}>
+    <Icon size={18}/>
+  </IconButton>
+}
+
 function Header({sidebar,toggle}) {
   const {data,active,open,menu,notify,error,pending,offline,conflict}=useUI()
   const status=error||offline?'同步异常':pending?'正在同步':'已同步'
@@ -129,6 +149,7 @@ function Header({sidebar,toggle}) {
         {(offline||error||pending)&&<button className={'sync '+(error?'danger':'')} title={status} aria-label={status} onClick={sync}>
           <Status className={pending&&!error?'spinner':''}/>
         </button>}
+        <ThemeSwitch/>
         <IconButton label={sidebar?'关闭收集箱':'收集箱'} className={sidebar?'selected':''} onClick={toggle}>
           <Archive/>{!!data.inbox.length&&<i/>}
         </IconButton>

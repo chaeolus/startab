@@ -164,6 +164,30 @@ async function checkBatch(){
   await wait(()=>!remote.data.inbox.length,'批量删除保存')
   check(remote.revision===start+2&&$('aside .zero')&&$('.inbox-select').disabled&&!$('.inbox-batch'),'清空后退出多选')
 }
+async function checkThemeSwitch(){
+  const button=$('nav .theme-switch')
+  check(button&&button.offsetWidth>0,'首页显示主题切换按钮')
+  fits('.top')
+  const labels={light:'白天',dark:'黑夜',system:'跟随系统'}
+  const system=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+  let current=theme
+  for(const mode of [theme,'system',theme==='dark'?'light':'dark',theme]){
+    const revision=remote.revision
+    await hit(button)
+    fits('.popup')
+    surface('.popup',current==='system'?system:current)
+    check(document.querySelectorAll('[role=menuitemradio]').length===3&&$('.popup [aria-checked=true]')?.innerText===labels[current],'菜单标记当前主题')
+    await menuItem(labels[mode])
+    await wait(()=>document.documentElement.dataset.theme===mode,'主题生效 '+mode)
+    check(!$('.popup')&&button.title.includes(labels[mode]),'选中后关闭菜单并更新按钮')
+    check(remote.data.prefs.theme===mode&&remote.revision===revision+Number(current!==mode),'仅在切换主题时保存')
+    surface('article',mode==='system'?system:mode)
+    current=mode
+  }
+  await openMenu('偏好设置')
+  check($('[aria-label="主题"]').innerText===(theme==='dark'?'深色':'浅色'),'偏好设置与快捷切换一致')
+  await closeModal()
+}
 async function run(){
   await wait(()=>$('article'),'未加载测试工作区')
   await wait(()=>document.documentElement.dataset.theme===theme,'应用测试主题')
@@ -322,6 +346,7 @@ async function run(){
   check(document.documentElement.dataset.theme===theme,'取消恢复主题')
   surface('article')
   check(remote.revision===1,'取消操作不得写入')
+  await checkThemeSwitch()
   await hit('.searchbar button:first-child')
   surface('.searchlist.engines')
   key($('.searchbar input'),'ArrowUp')

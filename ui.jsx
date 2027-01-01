@@ -164,6 +164,10 @@ export function Popup({popup,dismiss}) {
     el.style.left=Math.max(8,Math.min(innerWidth-width-8,x))+'px'
     el.style.top=Math.max(8,Math.min(innerHeight-height-8,y))+'px'
     popup.anchor.dataset.open='true'
+    if(popup.anchor.hasAttribute('aria-haspopup')){
+      popup.anchor.setAttribute('aria-expanded','true')
+      el.querySelector('[aria-checked=true]')?.focus({preventScroll:true})
+    }
     const outside=e=>{ if(!el.contains(e.target)&&!popup.anchor.contains(e.target)) dismiss() }
     const key=e=>{
       if(e.key==='Escape') {dismiss();popup.anchor.focus()}
@@ -181,6 +185,7 @@ export function Popup({popup,dismiss}) {
     window.addEventListener('scroll',outside,true)
     return ()=>{
       delete popup.anchor.dataset.open
+      if(popup.anchor.hasAttribute('aria-haspopup'))popup.anchor.setAttribute('aria-expanded','false')
       document.removeEventListener('pointerdown',outside)
       document.removeEventListener('keydown',key)
       window.removeEventListener('resize',dismiss)
@@ -189,7 +194,8 @@ export function Popup({popup,dismiss}) {
   },[popup,confirm])
   return <div className={'popup '+(popup.start?'context':'')} ref={ref} role="menu">{popup.items.filter(Boolean).map(([name,Icon,run,flag,hint],i)=>
     name==='-'?<hr key={i}/>:confirm===i?<DeleteConfirm key={i} variant="menu" hint={hint}
-      onConfirm={()=>{dismiss();run()}} onCancel={()=>ask(null)}/>:<button role="menuitem" className={flag==='danger'?'danger':''} key={i} onClick={()=>{
+      onConfirm={()=>{dismiss();run()}} onCancel={()=>ask(null)}/>:<button role={typeof flag==='boolean'?'menuitemradio':'menuitem'}
+      aria-checked={typeof flag==='boolean'?flag:undefined} className={flag==='danger'?'danger':''} key={i} onClick={()=>{
       if(flag==='confirm')return ask(i)
       dismiss();run()
     }}>{Icon && <Icon size={16}/>}<span>{name}</span>{flag===true?<Check size={15}/>:flag==='more'?<ChevronRight size={14}/>:null}</button>)}</div>
